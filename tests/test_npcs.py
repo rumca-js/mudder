@@ -326,3 +326,101 @@ class NpcAndTickTests(unittest.TestCase):
                     db.close()
 
         asyncio.run(_run())
+
+    def test_auto_combat_until_death_or_stop(self) -> None:
+        async def _run() -> None:
+            with tempfile.TemporaryDirectory() as tmpdir:
+                world = load_world(STARTER_WORLD_FILE)
+                npc_templates = load_npc_templates(CHARACTERS_DIR)
+                dialogs = load_dialogs(DIALOGS_DIR)
+                db = Database(Path(tmpdir) / "autocombat.db")
+                db.initialize()
+                try:
+                    await sync_world(db, world)
+                    await seed_room_npcs(db, world, npc_templates)
+
+                    char = await create_character(
+                        db,
+                        name="Brawler",
+                        race="human",
+                        char_class="warrior",
+                        max_hp=24,
+                        stamina=16,
+                        mana=4,
+                        room_id="starter:gate",
+                        world_id="starter",
+                        x=5,
+                        y=9,
+                    )
+
+                    broadcaster = RoomBroadcaster()
+                    engine = GameEngine(
+                        world=world,
+                        broadcaster=broadcaster,
+                        db=db,
+                        npc_templates=npc_templates,
+                        dialogs=dialogs,
+                    )
+                    broadcaster.set_room_lookup(
+                        lambda pid: engine.players[pid].room_id
+                        if pid in engine.players
+                        else None
+                    )
+                    inbox: list[dict] = []
+
+                    async def send_fn(ev: dict) -> None:
+                        inbox.append(ev)
+
+                    broadcaster.register(char.id, send_fn)
+                    await engine.add_player(
+                        char.id,
+                        char.name,
+                        room_id="starter:gate",
+                        character=char.to_dict(),
+                        x=5,
+                        y=9,
+                    )
+
+                    # Initiate combat with single 'attack goblin' (10 -> 6 HP)
+                    inbox.clear()
+                    await engine.handle_command(char.id, "attack goblin")
+                    self.assertIsNotNone(engine.players[char.id].combat_target_id)
+                    self.assertTrue(
+                        any("engage Goblin Scout in combat" in e.get("text", "") for e in inbox)
+                    )
+
+                    # Tick 1: auto-strikes Goblin (6 -> 2 HP) and Goblin hits back (24 -> 22 HP)
+                    inbox.clear()
+                    await engine.process_tick(1)
+                    self.assertTrue(
+                        any("hits Goblin Scout for 4 damage (2/10 HP)" in e.get("text", "") for e in inbox)
+                    )
+                    char_ev = next(e for e in inbox if e.get("type") == "character")
+                    self.assertEqual(char_ev["character"]["hp"], 22)
+
+                    # 'stop' disengages player auto-combat
+                    inbox.clear()
+                    await engine.handle_command(char.id, "stop")
+                    self.assertIsNone(engine.players[char.id].combat_target_id)
+                    self.assertTrue(
+                        any("stop fighting and disengage" in e.get("text", "") for e in inbox)
+                    )
+
+                    # Tick 2: player no longer auto-attacks Goblin (Goblin stays at 2/10 HP)
+                    inbox.clear()
+                    await engine.process_tick(2)
+                    self.assertFalse(
+                        any("hits Goblin Scout" in e.get("text", "") for e in inbox)
+                    )
+
+                    # Re-engage and finish off Goblin
+                    inbox.clear()
+                    await engine.handle_command(char.id, "attack goblin")
+                    self.assertIsNone(engine.players[char.id].combat_target_id)
+                    self.assertTrue(
+                        any("defeats Goblin Scout" in e.get("text", "") for e in inbox)
+                    )
+                finally:
+                    db.close()
+
+        asyncio.run(_run())

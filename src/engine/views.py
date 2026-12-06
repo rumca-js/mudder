@@ -207,6 +207,7 @@ async def handle_move(
         session.x = nx
         session.y = ny
         session.active_dialog = None
+        session.combat_target_id = None
         dest_room = world.room_at(nx, ny)
         if dest_room is not None:
             session.room_id = dest_room.id
@@ -260,6 +261,7 @@ async def handle_move(
     old_room_id = session.room_id
     session.room_id = next_room.id
     session.active_dialog = None
+    session.combat_target_id = None
 
     if db is not None:
         from src.db.characters import update_character_location

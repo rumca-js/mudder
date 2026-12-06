@@ -2,7 +2,6 @@
 > Move done things into DONE
 
 # TODO
- - [ ] Enhance combat mechanics with status effects, tick-based cooldowns, and player death/respawn handling.
 
 # DONE
 

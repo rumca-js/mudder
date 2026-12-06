@@ -36,7 +36,7 @@ __all__ = [
 HELP_TEXT = (
     "Available commands: look (l), stats, n/s/e/w (north/south/east/west), "
     "examine <item>, take <item>, drop <item>, inventory (i), equip <item>, use <item>, "
-    "talk <npc>, choose <n>, attack <npc>, say <msg>, shout <msg>, help"
+    "talk <npc>, choose <n>, attack <npc>, stop, say <msg>, shout <msg>, help"
 )
 
 
@@ -191,7 +191,7 @@ class GameEngine:
             )
             return
 
-        if cmd.verb in {"talk", "choose", "attack"}:
+        if cmd.verb in {"talk", "choose", "attack", "stop"}:
             await handle_npc_command(
                 self.world,
                 self.db,

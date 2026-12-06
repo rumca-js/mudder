@@ -44,3 +44,4 @@ class PlayerSession:
     x: int | None = None
     y: int | None = None
     active_dialog: tuple[str, str, str] | None = None  # (npc_name, dialog_id, node_id)
+    combat_target_id: str | None = None

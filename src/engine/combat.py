@@ -75,6 +75,10 @@ async def handle_npc_command(
             ]
         return [n for n in all_npcs if n.room_id == session.room_id]
 
+    async def _npcs_in_melee() -> list:
+        all_npcs = await list_all_living_npcs(db)
+        return [n for n in all_npcs if _is_in_melee_range(world, session, n)]
+
     if verb == "talk":
         if not target:
             await broadcaster.send_to_player(
@@ -135,13 +139,25 @@ async def handle_npc_command(
             )
         return
 
+    if verb == "stop":
+        if session.combat_target_id is None:
+            await broadcaster.send_to_player(
+                session.player_id, {"type": "info", "text": "You are not in combat."}
+            )
+            return
+        session.combat_target_id = None
+        await broadcaster.send_to_player(
+            session.player_id, {"type": "info", "text": "You stop fighting and disengage."}
+        )
+        return
+
     if verb == "attack":
         if not target:
             await broadcaster.send_to_player(
                 session.player_id, {"type": "error", "text": "Attack whom?"}
             )
             return
-        npcs = await _npcs_here()
+        npcs = await _npcs_in_melee()
         q = target.strip().lower()
         npc = next((n for n in npcs if q in n.name.lower()), None)
         if npc is None:
@@ -150,40 +166,81 @@ async def handle_npc_command(
             )
             return
 
-        inv = await list_character_items(db, session.player_id)
-        has_weapon = any(it.equipped_slot == "main_hand" for it in inv)
-        dmg = 6 if has_weapon else 4
-        updated_npc = await damage_npc(db, npc.id, dmg)
-        if updated_npc is None:
-            return
+        already_fighting = session.combat_target_id == npc.id
+        session.combat_target_id = npc.id
+        still_alive = await _perform_player_attack(
+            world, db, broadcaster, players, npc_templates, session, npc
+        )
+        if still_alive and not already_fighting:
+            await broadcaster.send_to_player(
+                session.player_id,
+                {
+                    "type": "info",
+                    "text": f"You engage {npc.name} in combat! (Type 'stop' to disengage.)",
+                },
+            )
 
-        if updated_npc.hp <= 0:
-            tpl = npc_templates.get(updated_npc.template_id)
-            xp_gain = tpl.xp_reward if tpl else 10
-            updated_char = await update_character_vitals(
-                db, session.player_id, xp_delta=xp_gain
+
+def _is_in_melee_range(world: World, session: PlayerSession, npc) -> bool:
+    """Return True if session is within melee range (<= 1 tile or same room) of npc."""
+    if world.tiles and session.x is not None and session.y is not None and npc.x is not None and npc.y is not None:
+        return abs(session.x - npc.x) + abs(session.y - npc.y) <= 1
+    return npc.room_id == session.room_id
+
+
+async def _perform_player_attack(
+    world: World,
+    db: Database,
+    broadcaster: EventBroadcaster,
+    players: dict[str, PlayerSession],
+    npc_templates: dict[str, NpcTemplate],
+    session: PlayerSession,
+    npc,
+) -> bool:
+    """Execute one melee strike from session against npc. Returns True if npc survives."""
+    from src.db.items import list_character_items
+    from src.db.npcs import damage_npc, update_character_vitals
+
+    inv = await list_character_items(db, session.player_id)
+    has_weapon = any(it.equipped_slot == "main_hand" for it in inv)
+    dmg = 6 if has_weapon else 4
+    updated_npc = await damage_npc(db, npc.id, dmg)
+    if updated_npc is None:
+        session.combat_target_id = None
+        return False
+
+    if updated_npc.hp <= 0:
+        for p in players.values():
+            if p.combat_target_id == updated_npc.id:
+                p.combat_target_id = None
+        tpl = npc_templates.get(updated_npc.template_id)
+        xp_gain = tpl.xp_reward if tpl else 10
+        updated_char = await update_character_vitals(
+            db, session.player_id, xp_delta=xp_gain
+        )
+        await broadcaster.broadcast_to_room(
+            session.room_id,
+            {
+                "type": "info",
+                "text": f"{session.name} defeats {updated_npc.name}! (+{xp_gain} XP)",
+            },
+        )
+        if updated_char is not None:
+            await broadcaster.send_to_player(
+                session.player_id,
+                {"type": "character", "character": updated_char.to_dict()},
             )
-            await broadcaster.broadcast_to_room(
-                session.room_id,
-                {
-                    "type": "info",
-                    "text": f"{session.name} defeats {updated_npc.name}! (+{xp_gain} XP)",
-                },
-            )
-            if updated_char is not None:
-                await broadcaster.send_to_player(
-                    session.player_id,
-                    {"type": "character", "character": updated_char.to_dict()},
-                )
-            await send_room_view(world, db, broadcaster, players, session)
-        else:
-            await broadcaster.broadcast_to_room(
-                session.room_id,
-                {
-                    "type": "info",
-                    "text": f"{session.name} hits {updated_npc.name} for {dmg} damage ({updated_npc.hp}/{updated_npc.max_hp} HP).",
-                },
-            )
+        await send_room_view(world, db, broadcaster, players, session)
+        return False
+
+    await broadcaster.broadcast_to_room(
+        session.room_id,
+        {
+            "type": "info",
+            "text": f"{session.name} hits {updated_npc.name} for {dmg} damage ({updated_npc.hp}/{updated_npc.max_hp} HP).",
+        },
+    )
+    return True
 
 
 def next_step_toward(
@@ -263,6 +320,7 @@ async def npc_attack_player(
         session.x = spawn_x
         session.y = spawn_y
         session.active_dialog = None
+        session.combat_target_id = None
         spawn_room = world.get_room(spawn_room_id)
         spawn_label = spawn_room.title if spawn_room else spawn_room_id
         await broadcaster.send_to_player(
@@ -301,15 +359,43 @@ async def process_world_tick(
     from src.db.npcs import list_all_living_npcs, update_npc_location
 
     await tick_corpses(db)
-    all_npcs = await list_all_living_npcs(db)
     sessions = list(players.values())
+    all_npcs = await list_all_living_npcs(db)
+    npcs_by_id = {n.id: n for n in all_npcs}
 
-    for npc in all_npcs:
-        if npc.aggressiveness != "hostile":
+    # 1. Player auto-combat strikes
+    for session in sessions:
+        if session.combat_target_id is None:
             continue
+        target_npc = npcs_by_id.get(session.combat_target_id)
+        if target_npc is None or not _is_in_melee_range(world, session, target_npc):
+            session.combat_target_id = None
+            continue
+        await _perform_player_attack(
+            world, db, broadcaster, players, npc_templates, session, target_npc
+        )
+
+    # 2. NPC aggro, chase, and retaliation
+    all_npcs = await list_all_living_npcs(db)
+    for npc in all_npcs:
         tpl = npc_templates.get(npc.template_id)
         dmg = tpl.attack_damage if tpl else 2
         aggro_radius = tpl.aggro_radius if tpl else 4
+
+        if npc.aggressiveness != "hostile":
+            retaliate_target = next(
+                (
+                    s
+                    for s in sessions
+                    if s.combat_target_id == npc.id and _is_in_melee_range(world, s, npc)
+                ),
+                None,
+            )
+            if retaliate_target is not None:
+                await npc_attack_player(
+                    world, db, broadcaster, players, npc.name, dmg, retaliate_target
+                )
+            continue
 
         if world.tiles and npc.x is not None and npc.y is not None:
             grid_players = [
