@@ -14,27 +14,36 @@ mudder/
 │   ├── UI.md                   # Browser client layout and interaction design
 │   ├── BUILD.md                # Setup, dependencies, and run/test commands
 │   └── TODO.md                 # Open tasks and milestones
+├── Makefile                    # Convenience targets (install, run, test)
 ├── pyproject.toml              # Python project metadata, dependencies, and pytest config
 ├── src/                        # Python backend package
 │   ├── __init__.py
 │   ├── engine/                 # Core game loop, command parser, world/room model, combat
 │   │   ├── __init__.py
 │   │   ├── world.py            # Hybrid room/grid world model & template loader
-│   │   ├── parser.py           # Command parser (verb, target, args)
-│   │   └── loop.py             # Async background game tick loop
+│   │   ├── character.py        # Race/class templates and starting stat calculation
+│   │   ├── items.py            # Item templates and loader
+│   │   ├── npc.py              # NPC templates and dialog graph loader
+│   │   ├── parser.py           # Command parser (verb, target)
+│   │   └── loop.py             # GameEngine & async background game tick loop
 │   ├── db/                     # SQLAlchemy ORM models, SQLite WAL engine, single-writer coordination
 │   │   ├── __init__.py
 │   │   ├── models.py           # SQLAlchemy DeclarativeBase ORM models
 │   │   ├── characters.py       # Character & world sync repository helpers
+│   │   ├── items.py            # Item, inventory, and world_flag repository helpers
+│   │   ├── npcs.py             # NPC & combat vitals repository helpers
 │   │   └── connection.py       # WAL PRAGMA setup and single-writer helper
-│   ├── server/                 # FastAPI WebSocket server, session registry, broadcasting
+│   ├── server/                 # FastAPI HTTP/WebSocket server, session registry, broadcasting
 │   │   ├── __init__.py
-│   │   └── ws.py               # WebSocket endpoint and room-scoped broadcaster
-│   └── main.py                 # FastAPI app entrypoint & static file mount
+│   │   ├── api.py              # REST endpoints (/api/templates, /api/characters)
+│   │   └── ws.py               # WebSocket endpoint (/ws) and room-scoped broadcaster
+│   └── main.py                 # FastAPI app entrypoint, lifespan, & static file mount
 ├── static/                     # Browser client assets
 │   ├── index.html
 │   ├── css/
+│   │   └── style.css
 │   └── js/
+│       └── client.js
 ├── data/                       # Static world & entity templates (data-driven, themeable)
 │   ├── config.json             # Global engine/game settings
 │   ├── commands.json           # Command definitions and aliases

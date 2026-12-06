@@ -2,16 +2,27 @@
 
 Inspired by `/home/hunter/WorkDir/git/rumca-js.github.io/projects/mud/markdown/UI.md`, adapted for a live WebSocket-connected multiplayer client.
 
-## Planned Screens
+## Screens (3-View Flow)
 
-- **Connect / Login Screen:** Server connection status, character selection or creation, and client options.
-- **Options:** UI theme (e.g., dark fantasy, retro amber), map display mode (`ascii`, `glyph`, `svg`, `none`), audio toggle, and optional on-screen mobile controls.
-- **Main Game Screen:** Primary play view containing the HUD, optional map viewport, room/cell banner, command input, and narrative event log.
+1. **Connect Screen (`#screen-connect`):**
+   - Server `Host` and `Port` inputs (defaulting to the current origin), **Connect** button, and **Options** button.
+   - Verifies `/health` and loads `/api/templates` + `/api/characters` before transitioning to the Character screen.
+2. **Character Select & Creator Screen (`#screen-character`):**
+   - Saved character selector (**Enter World**) and new character creator (`Name`, `Race`, `Class` with live HP/Stamina/Mana preview, **Create & Enter World**).
+   - **Back** button returns to the Connect screen.
+3. **World View (`#screen-world`):**
+   - Primary play view opened once a WebSocket connection (`/ws?character_id=...`) is established.
 
-## Main Game Elements
+## Options Panel (`#panel-options`)
 
-- **Top HUD:** Character name, HP, Stamina, Mana, current location, and quick buttons (Stats, Inventory, Commands Help, Options).
-- **Map Panel (Optional):** Viewport centered on the player rendering nearby tiles, walls, items, NPCs, and other players.
-- **Location Banner:** Current room/cell title, description, exits, visible objects, ground items, and nearby characters/players.
-- **Command Input & Suggestions:** Terminal-style text prompt with command history (`ArrowUp` / `ArrowDown`) and contextual suggestions for nearby targets/items.
-- **Event Log:** Auto-scrolling narrative output showing command results, room broadcasts (other players entering/speaking/acting), and combat updates.
+- Accessible from both the Connect screen and the World View top bar.
+- **UI Theme:** `dark-fantasy`, `retro-amber` (persisted in `localStorage`).
+- **Map Mode:** `ascii`, `glyph`, `none` (preference persisted in `localStorage`; map panel rendering is planned in `TODO.md`).
+
+## World View Elements
+
+- **Top HUD:** Connection status badge, character name/race/class/level, `HP`, `Stamina`, `Mana`, `XP`, **Options** button, and **Disconnect** button.
+- **Location Banner (`#location-banner`):** Current room title, `(x, y)` coordinates, description, exits, ground items, NPCs, and nearby players.
+- **Event Log (`#event-log`):** Auto-scrolling narrative output for room descriptions, dialogs (`choose <n>`), `say`/`shout`, combat, and system messages.
+- **Quick Bar & Command Input (`#command-form`):** Quick action buttons (`Look`, `Inventory`, `Help`) and terminal prompt with command history (`ArrowUp` / `ArrowDown`).
+- **Map Panel (Planned):** 2D `(x, y)` viewport (`ascii`/`glyph`/`svg`) using room coordinates (tracked in [TODO.md](file:///home/hunter/WorkDir/git/mudder/markdown/TODO.md)).

@@ -2,10 +2,8 @@
 > Move done things into DONE
 
 # TODO
- - create menu. "Start Game", "Options", etc. user should be able to select ip / port
  - start game leads into character creators. something like D&D. strength, dexterity, etc. name class,
  - there is no 'Map' as in reference project. Referenced project has char map, glyph map. some items can be created as data by SVG, if necessary
- - there should be help for user commands. help shows in output available commands
 
 # DONE
 
@@ -29,20 +27,25 @@
 - [x] Build minimal terminal-style HTML/CSS/JS client connecting over WebSockets.
 - [x] Add command history, location banner, and auto-scrolling event log.
 
-## 5. Character Persistence & Login
+## 5. switched to sqlalchemy
+
+## 6. Character Persistence & Login
 - [x] Add `data/races.json` and `data/classes.json` templates and stat calculation.
 - [x] Persist characters (`characters` table) and sync world/rooms to SQLite.
 - [x] Add `/api/templates` and `/api/characters` endpoints and resume saved `room_id` on `/ws`.
 - [x] Add character selection/creation UI and HUD stats to the browser client.
 
-## 6. Items, Inventories & World Flags
+## 7. Items, Inventories & World Flags
 - [x] Add `data/items/starter.json` templates (`template_id` namespaced) and idempotent room seeding.
 - [x] Persist `items` and `world_flags` via SQLAlchemy.
 - [x] Implement `examine`, `take`, `drop`, `inventory`, `equip`, and `use` commands.
 
-## 7. NPCs, Dialogs & Tick-Driven Behavior
+## 8. NPCs, Dialogs & Tick-Driven Behavior
 - [x] Add `data/characters/starter.json` and `data/dialogs/starter.json` templates and loaders.
 - [x] Persist `npcs` via SQLAlchemy and seed starter NPCs idempotently.
 - [x] Implement `talk`, `choose`, `attack` commands and hostile NPC tick behavior.
 
-## 5. switched to sqlalchemy
+## 9. Lobby, Connect/Options & Help Flow
+- [x] Add 3-screen browser flow (Connect host/port & Options -> Character Select/Creator -> World View).
+- [x] Implement `help` command outputting available commands.
+

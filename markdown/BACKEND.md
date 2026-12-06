@@ -2,25 +2,25 @@
 
 ## Transport & Concurrency
 
-- **WebSockets:** The server accepts persistent WebSocket connections (via `FastAPI` native WebSockets or `Flask` + `Flask-SocketIO`).
-- **Session Registry:** Maps active WebSocket connections to authenticated player/character IDs and their current room/world coordinates so broadcasts can be scoped to nearby players or specific rooms.
+- **HTTP & WebSockets:** `FastAPI` + `uvicorn` serves the static client (`static/`), REST lobby endpoints (`/health`, `/api/templates`, `/api/characters`), and persistent WebSocket connections (`/ws`).
+- **Session Registry:** `RoomBroadcaster` (`src/server/ws.py`) maps active WebSocket connections by `player_id` and resolves room membership via `GameEngine` so broadcasts can be scoped to a room or the entire world.
 
 ## Main Game Loop
 
-- Runs continuously on server startup as a background task (`asyncio.create_task` or `socketio.start_background_task`).
+- Runs continuously on server startup via FastAPI `lifespan` as a background `asyncio.Task` (`GameTickLoop` in `src/engine/loop.py`).
 - Processes:
-  - Queued player commands (movement, `look`, `take`, `drop`, `attack`, `say`, `shout`, etc.).
-  - Periodic world ticks (NPC behavior, cooldowns, status effects, timed cleanups).
-  - Event broadcasting to connected WebSocket clients.
+  - Player commands received over `/ws` (`look`, `n/s/e/w`, `examine`, `take`, `drop`, `inventory`, `equip`, `use`, `talk`, `choose`, `attack`, `say`, `shout`, `help`).
+  - Periodic world ticks (`GameEngine.process_tick`) for hostile NPC actions.
+  - Real-time JSON event broadcasting (`room`, `character`, `dialog`, `say`, `shout`, `system`, `info`, `error`).
 
 ## Command Pipeline
 
-1. Client sends raw command string over WebSocket.
-2. Server parser normalizes input into `(verb, target, args)`.
-3. Engine validates permissions, room state, and entity `acceptedCommands`.
-4. Engine applies state changes, persists updates via the database layer, and emits narrative/state messages to affected clients.
+1. Client sends command JSON (`{"command": "..."}`) or plain text over `/ws`.
+2. `parse_command` (`src/engine/parser.py`) normalizes input into `ParsedCommand(verb, target, raw)`.
+3. `GameEngine.handle_command` validates state, updates SQLite via `src/db/`, and emits events to affected clients via `RoomBroadcaster`.
 
 ## Database Access Pattern
 
-- Reads can run concurrently under SQLite WAL mode.
-- Writes are serialized through a **single writer** (either a single-threaded `asyncio` event loop or a dedicated `queue.Queue` writer worker) to prevent `sqlite3.OperationalError: database is locked`.
+- SQLAlchemy 2.0 ORM (`src/db/models.py`) backed by SQLite in `WAL` mode (`PRAGMA journal_mode = WAL;`, `PRAGMA busy_timeout = 5000;`, `PRAGMA foreign_keys = ON;`).
+- Reads (`Database.read`) run in worker threads via `asyncio.to_thread`.
+- Writes (`Database.write`) are serialized through a single `asyncio.Lock` to prevent `database is locked` contention.

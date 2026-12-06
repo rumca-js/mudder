@@ -6,58 +6,132 @@
   <title>Mudder</title>
   <link rel="stylesheet" href="/css/style.css">
 </head>
-<body>
+<body data-theme="dark-fantasy">
   <div class="app">
     <header class="topbar">
       <div class="brand">
         <span class="brand-title">MUDDER</span>
         <span id="conn-status" class="status status--disconnected">Disconnected</span>
       </div>
-      <div id="char-hud" class="char-hud">
-        <span id="hud-name">No character</span>
-        <span id="hud-stats" class="hud-stats"></span>
+      <div class="topbar-actions">
+        <div id="char-hud" class="char-hud hidden">
+          <span id="hud-name"></span>
+          <span id="hud-stats" class="hud-stats"></span>
+        </div>
+        <button id="btn-options" type="button">Options</button>
+        <button id="btn-disconnect" type="button" class="hidden">Disconnect</button>
       </div>
     </header>
 
-    <section id="login-panel" class="login-panel">
+    <!-- Screen 1: Connect / Start -->
+    <section id="screen-connect" class="panel screen-card">
+      <h1 class="screen-title">Connect to Server</h1>
+      <p class="screen-sub">Enter the Mudder server address or use the current host.</p>
+      <form id="connect-form" class="stack-form">
+        <div class="form-row">
+          <label for="server-host">Host</label>
+          <input id="server-host" type="text" placeholder="localhost" autocomplete="off">
+          <label for="server-port">Port</label>
+          <input id="server-port" type="text" placeholder="8000" autocomplete="off">
+        </div>
+        <div class="form-actions">
+          <button id="btn-connect" type="submit" class="btn-primary">Connect</button>
+          <button id="btn-connect-options" type="button">Options</button>
+        </div>
+        <p id="connect-error" class="form-error hidden"></p>
+      </form>
+    </section>
+
+    <!-- Options Panel (accessible from Connect or World View) -->
+    <section id="panel-options" class="panel screen-card hidden">
+      <h2 class="screen-title">Options</h2>
+      <div class="stack-form">
+        <div class="form-row">
+          <label for="opt-theme">Theme</label>
+          <select id="opt-theme">
+            <option value="dark-fantasy">Dark Fantasy</option>
+            <option value="retro-amber">Retro Amber</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label for="opt-map-mode">Map Mode</label>
+          <select id="opt-map-mode">
+            <option value="ascii">ASCII</option>
+            <option value="glyph">Glyph</option>
+            <option value="none">None</option>
+          </select>
+        </div>
+        <div class="form-actions">
+          <button id="btn-options-close" type="button" class="btn-primary">Done</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Screen 2: Character Select & Creator -->
+    <section id="screen-character" class="panel screen-card hidden">
+      <div class="screen-header">
+        <h1 class="screen-title">Choose Your Character</h1>
+        <button id="btn-char-back" type="button">Back</button>
+      </div>
+
       <form id="select-form" class="login-row">
-        <label for="saved-character">Saved:</label>
+        <label for="saved-character">Saved</label>
         <select id="saved-character">
           <option value="">-- Select character --</option>
         </select>
-        <button type="submit">Enter World</button>
+        <button type="submit" class="btn-primary">Enter World</button>
       </form>
 
-      <form id="create-form" class="login-row">
-        <label for="new-name">New:</label>
-        <input id="new-name" type="text" placeholder="Character name" maxlength="24" autocomplete="off" required>
-        <select id="new-race"></select>
-        <select id="new-class"></select>
-        <button type="submit">Create &amp; Enter</button>
+      <hr class="divider">
+
+      <h2 class="section-subtitle">Create New Character</h2>
+      <form id="create-form" class="stack-form">
+        <div class="login-row">
+          <label for="new-name">Name</label>
+          <input id="new-name" type="text" placeholder="Character name" maxlength="24" autocomplete="off" required>
+          <label for="new-race">Race</label>
+          <select id="new-race"></select>
+          <label for="new-class">Class</label>
+          <select id="new-class"></select>
+        </div>
+        <p id="creator-preview" class="screen-sub"></p>
+        <div class="form-actions">
+          <button type="submit" class="btn-primary">Create &amp; Enter World</button>
+        </div>
+        <p id="char-error" class="form-error hidden"></p>
       </form>
     </section>
 
-    <section id="location-banner" class="location-banner" aria-live="polite">
-      <div class="location-header">
-        <h1 id="room-title" class="room-title">Not Connected</h1>
-        <span id="room-coords" class="room-coords"></span>
-      </div>
-      <p id="room-desc" class="room-desc">Select or create a character to enter the world.</p>
-      <div class="location-meta">
-        <span><strong>Exits:</strong> <span id="room-exits">—</span></span>
-        <span><strong>Items:</strong> <span id="room-items">—</span></span>
-        <span><strong>NPCs:</strong> <span id="room-npcs">—</span></span>
-        <span><strong>Here:</strong> <span id="room-players">—</span></span>
-      </div>
-    </section>
+    <!-- Screen 3: World View UI -->
+    <div id="screen-world" class="world-view hidden">
+      <section id="location-banner" class="panel location-banner" aria-live="polite">
+        <div class="location-header">
+          <h1 id="room-title" class="room-title">Entering World...</h1>
+          <span id="room-coords" class="room-coords"></span>
+        </div>
+        <p id="room-desc" class="room-desc"></p>
+        <div class="location-meta">
+          <span><strong>Exits:</strong> <span id="room-exits">—</span></span>
+          <span><strong>Items:</strong> <span id="room-items">—</span></span>
+          <span><strong>NPCs:</strong> <span id="room-npcs">—</span></span>
+          <span><strong>Here:</strong> <span id="room-players">—</span></span>
+        </div>
+      </section>
 
-    <main id="event-log" class="event-log" aria-live="polite"></main>
+      <main id="event-log" class="panel event-log" aria-live="polite"></main>
 
-    <form id="command-form" class="command-form">
-      <span class="prompt">&gt;</span>
-      <input id="command-input" type="text" placeholder="Type a command (look, n, s, e, w, say, shout, help)..." autocomplete="off" autofocus>
-      <button type="submit">Send</button>
-    </form>
+      <div class="quick-bar">
+        <button type="button" data-cmd="look">Look</button>
+        <button type="button" data-cmd="inventory">Inventory</button>
+        <button type="button" data-cmd="help">Help</button>
+      </div>
+
+      <form id="command-form" class="panel command-form">
+        <span class="prompt">&gt;</span>
+        <input id="command-input" type="text" placeholder="Type a command (look, n, s, e, w, take, talk, attack, say, help)..." autocomplete="off">
+        <button type="submit">Send</button>
+      </form>
+    </div>
   </div>
 
   <script type="module" src="/js/client.js"></script>

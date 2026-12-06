@@ -27,6 +27,10 @@ class ServerIntegrationTests(unittest.TestCase):
 
                 html_res = client.get("/")
                 self.assertEqual(html_res.status_code, 200)
+                self.assertIn("id=\"screen-connect\"", html_res.text)
+                self.assertIn("id=\"panel-options\"", html_res.text)
+                self.assertIn("id=\"screen-character\"", html_res.text)
+                self.assertIn("id=\"screen-world\"", html_res.text)
                 self.assertIn("id=\"event-log\"", html_res.text)
                 self.assertIn("id=\"location-banner\"", html_res.text)
 
