@@ -1,3 +1,7 @@
+import { AudioEngine } from "./audio.js";
+
+const audio = new AudioEngine();
+
 const statusEl = document.getElementById("conn-status");
 const charHudEl = document.getElementById("char-hud");
 const hudNameEl = document.getElementById("hud-name");
@@ -17,6 +21,7 @@ const connectErrorEl = document.getElementById("connect-error");
 const panelOptions = document.getElementById("panel-options");
 const optThemeSelect = document.getElementById("opt-theme");
 const optMapModeSelect = document.getElementById("opt-map-mode");
+const optAudioSelect = document.getElementById("opt-audio");
 const btnOptionsClose = document.getElementById("btn-options-close");
 
 const screenCharacter = document.getElementById("screen-character");
@@ -55,6 +60,7 @@ let activeScreen = "connect";
 let racesById = {};
 let classesById = {};
 let lastMapState = null;
+let lastPlayerCoords = null;
 
 const DEFAULT_POINT_BUY = {
   pool: 27,
@@ -114,9 +120,12 @@ function showError(el, msg) {
 function loadOptions() {
   const theme = localStorage.getItem("mudder_theme") || "dark-fantasy";
   const mapMode = localStorage.getItem("mudder_map_mode") || "ascii";
+  const sound = localStorage.getItem("mudder_audio") || "on";
   optThemeSelect.value = theme;
   optMapModeSelect.value = mapMode;
+  optAudioSelect.value = sound;
   document.body.dataset.theme = theme;
+  audio.setEnabled(sound === "on");
 }
 
 optThemeSelect.addEventListener("change", () => {
@@ -128,6 +137,13 @@ optThemeSelect.addEventListener("change", () => {
 optMapModeSelect.addEventListener("change", () => {
   localStorage.setItem("mudder_map_mode", optMapModeSelect.value);
   renderMap(lastMapState);
+});
+
+optAudioSelect.addEventListener("change", () => {
+  const sound = optAudioSelect.value;
+  localStorage.setItem("mudder_audio", sound);
+  audio.setEnabled(sound === "on");
+  if (sound === "on") audio.play("ui");
 });
 
 function toggleOptions(show) {
@@ -248,6 +264,28 @@ function updateLocationBanner(event) {
   }
 }
 
+function playEventSound(event) {
+  if (event.sound) {
+    audio.play(event.sound);
+    return;
+  }
+  if (event.type === "dialog") {
+    audio.play("dialog");
+  } else if (event.type === "say") {
+    audio.play("say");
+  } else if (event.type === "shout") {
+    audio.play("shout");
+  } else if (event.type === "error") {
+    const txt = (event.text || "").toLowerCase();
+    audio.play(txt.includes("strikes you") || txt.includes("damage") ? "hurt" : "error");
+  } else if (event.type === "info" && event.text) {
+    const txt = event.text.toLowerCase();
+    if (txt.includes("pick up")) audio.play("pickup");
+    else if (txt.includes("drink")) audio.play("potion");
+    else if (txt.includes("hits ")) audio.play("hit");
+  }
+}
+
 function handleServerEvent(event) {
   if (event.type === "character" && event.character) {
     updateCharacterHud(event.character);
@@ -255,11 +293,24 @@ function handleServerEvent(event) {
   }
 
   if (event.type === "room") {
+    const moved =
+      lastPlayerCoords !== null &&
+      event.x !== undefined &&
+      event.y !== undefined &&
+      (lastPlayerCoords.x !== event.x || lastPlayerCoords.y !== event.y);
+    if (event.x !== undefined && event.y !== undefined) {
+      lastPlayerCoords = { x: event.x, y: event.y };
+    }
+    if (moved) {
+      audio.play("step");
+    }
     updateLocationBanner(event);
     const exits = event.exits && event.exits.length ? event.exits.join(", ") : "none";
     appendLog(`[${event.title}] ${event.description} (Exits: ${exits})`, "room");
     return;
   }
+
+  playEventSound(event);
 
   if (event.type === "dialog") {
     appendLog(`${event.npc}: "${event.text}"`, "say");
@@ -453,6 +504,7 @@ function enterWorldWithCharacter(characterId, label) {
   }
 
   eventLogEl.innerHTML = "";
+  lastPlayerCoords = null;
   const wsUrl = `${getWsOrigin()}/ws?character_id=${encodeURIComponent(characterId)}`;
   socket = new WebSocket(wsUrl);
 

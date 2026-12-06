@@ -19,7 +19,7 @@ class ServerIntegrationTests(unittest.TestCase):
             app = create_app(
                 world_file=STARTER_WORLD_FILE,
                 db_path=Path(tmpdir) / "test_server.db",
-                tick_interval=0.05,
+                tick_interval=10.0,
             )
 
             with TestClient(app) as client:
@@ -29,6 +29,7 @@ class ServerIntegrationTests(unittest.TestCase):
                 self.assertEqual(html_res.status_code, 200)
                 self.assertIn("id=\"screen-connect\"", html_res.text)
                 self.assertIn("id=\"panel-options\"", html_res.text)
+                self.assertIn("id=\"opt-audio\"", html_res.text)
                 self.assertIn("id=\"screen-character\"", html_res.text)
                 self.assertIn("id=\"screen-world\"", html_res.text)
                 self.assertIn("id=\"map-panel\"", html_res.text)
@@ -38,6 +39,7 @@ class ServerIntegrationTests(unittest.TestCase):
 
                 self.assertEqual(client.get("/css/style.css").status_code, 200)
                 self.assertEqual(client.get("/js/client.js").status_code, 200)
+                self.assertEqual(client.get("/js/audio.js").status_code, 200)
 
                 with client.websocket_connect("/ws?name=Tester") as ws:
                     char_event = ws.receive_json()

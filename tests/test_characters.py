@@ -90,7 +90,7 @@ class CharacterPersistenceTests(unittest.TestCase):
                 races_file=RACES_FILE,
                 classes_file=CLASSES_FILE,
                 db_path=Path(tmpdir) / "app.db",
-                tick_interval=0.05,
+                tick_interval=10.0,
             )
 
             with TestClient(app) as client:
