@@ -45,28 +45,39 @@ def create_sqlite_engine(db_path: str | Path) -> Engine:
 def init_schema(engine: Engine) -> None:
     """Create all ORM tables if they do not already exist."""
     Base.metadata.create_all(engine)
-    _ensure_character_attribute_columns(engine)
-
-
-def _ensure_character_attribute_columns(engine: Engine) -> None:
-    """Add D&D attribute columns to existing characters tables if missing."""
-    attr_cols = (
-        "strength",
-        "dexterity",
-        "constitution",
-        "intelligence",
-        "wisdom",
-        "charisma",
+    _ensure_table_columns(
+        engine,
+        "characters",
+        {
+            "strength": "INTEGER NOT NULL DEFAULT 10",
+            "dexterity": "INTEGER NOT NULL DEFAULT 10",
+            "constitution": "INTEGER NOT NULL DEFAULT 10",
+            "intelligence": "INTEGER NOT NULL DEFAULT 10",
+            "wisdom": "INTEGER NOT NULL DEFAULT 10",
+            "charisma": "INTEGER NOT NULL DEFAULT 10",
+        },
     )
+    _ensure_table_columns(
+        engine,
+        "npcs",
+        {
+            "x": "INTEGER",
+            "y": "INTEGER",
+        },
+    )
+
+
+def _ensure_table_columns(
+    engine: Engine, table_name: str, columns: dict[str, str]
+) -> None:
+    """Add missing columns to an existing SQLite table."""
     with engine.begin() as conn:
-        rows = conn.execute(text("PRAGMA table_info(characters);")).fetchall()
+        rows = conn.execute(text(f"PRAGMA table_info({table_name});")).fetchall()
         existing = {row[1] for row in rows}
-        for col in attr_cols:
+        for col, ddl in columns.items():
             if col not in existing:
                 conn.execute(
-                    text(
-                        f"ALTER TABLE characters ADD COLUMN {col} INTEGER NOT NULL DEFAULT 10;"
-                    )
+                    text(f"ALTER TABLE {table_name} ADD COLUMN {col} {ddl};")
                 )
 
 

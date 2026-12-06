@@ -16,6 +16,7 @@ class NpcTemplate:
     name: str
     max_hp: int
     aggressiveness: str = "neutral"
+    aggro_radius: int = 0
     dialog_id: str | None = None
     attack_damage: int = 2
     xp_reward: int = 10
@@ -60,11 +61,14 @@ def load_npc_templates(characters_dir: str | Path) -> dict[str, NpcTemplate]:
         raw = json.loads(json_file.read_text(encoding="utf-8"))
         for key, val in raw.items():
             tpl_id = val.get("template_id", key)
+            aggressiveness = val.get("aggressiveness", "neutral")
+            default_aggro = 4 if aggressiveness == "hostile" else 0
             templates[tpl_id] = NpcTemplate(
                 template_id=tpl_id,
                 name=val["name"],
                 max_hp=int(val["max_hp"]),
-                aggressiveness=val.get("aggressiveness", "neutral"),
+                aggressiveness=aggressiveness,
+                aggro_radius=int(val.get("aggro_radius", default_aggro)),
                 dialog_id=val.get("dialog_id"),
                 attack_damage=int(val.get("attack_damage", 2)),
                 xp_reward=int(val.get("xp_reward", 10)),

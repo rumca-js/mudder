@@ -14,6 +14,7 @@
     "name": "Goblin Scout",
     "max_hp": 10,
     "aggressiveness": "hostile",
+    "aggro_radius": 4,
     "dialog_id": null,
     "attack_damage": 2,
     "xp_reward": 15,

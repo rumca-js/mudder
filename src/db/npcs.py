@@ -29,6 +29,8 @@ class NpcRecord:
     max_hp: int
     aggressiveness: str
     state: dict[str, Any]
+    x: int | None = None
+    y: int | None = None
 
     @classmethod
     def from_model(cls, model: NpcModel) -> NpcRecord:
@@ -45,6 +47,8 @@ class NpcRecord:
             max_hp=model.max_hp,
             aggressiveness=model.aggressiveness,
             state=state,
+            x=model.x,
+            y=model.y,
         )
 
 
@@ -69,6 +73,8 @@ async def seed_room_npcs(
                         template_id=tpl.template_id,
                         name=tpl.name,
                         room_id=room.id,
+                        x=room.x,
+                        y=room.y,
                         hp=tpl.max_hp,
                         max_hp=tpl.max_hp,
                         aggressiveness=tpl.aggressiveness,
@@ -93,6 +99,43 @@ async def list_room_npcs(db: Database, room_id: str) -> list[NpcRecord]:
         return [NpcRecord.from_model(m) for m in session.scalars(stmt).all()]
 
     return await db.read(_query)
+
+
+async def list_all_living_npcs(db: Database) -> list[NpcRecord]:
+    """Return all living NPCs across the world."""
+
+    def _query(session: Session) -> list[NpcRecord]:
+        stmt = (
+            select(NpcModel)
+            .where(NpcModel.hp > 0)
+            .order_by(NpcModel.name)
+        )
+        return [NpcRecord.from_model(m) for m in session.scalars(stmt).all()]
+
+    return await db.read(_query)
+
+
+async def update_npc_location(
+    db: Database,
+    npc_id: str,
+    *,
+    room_id: str | None,
+    x: int,
+    y: int,
+) -> NpcRecord | None:
+    """Update an NPC's grid coordinates and optional named room_id."""
+
+    def _update(session: Session) -> NpcRecord | None:
+        npc = session.get(NpcModel, npc_id)
+        if npc is None:
+            return None
+        npc.room_id = room_id
+        npc.x = x
+        npc.y = y
+        session.flush()
+        return NpcRecord.from_model(npc)
+
+    return await db.write(_update)
 
 
 async def damage_npc(db: Database, npc_id: str, amount: int) -> NpcRecord | None:

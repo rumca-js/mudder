@@ -437,7 +437,22 @@ class GameEngine:
             return
 
         from src.db.items import list_character_items, set_world_flag
-        from src.db.npcs import damage_npc, list_room_npcs, update_character_vitals
+        from src.db.npcs import (
+            damage_npc,
+            list_all_living_npcs,
+            update_character_vitals,
+        )
+
+        async def _npcs_here() -> list:
+            all_npcs = await list_all_living_npcs(self.db)
+            if self.world.tiles and session.x is not None and session.y is not None:
+                return [
+                    n
+                    for n in all_npcs
+                    if (n.x == session.x and n.y == session.y)
+                    or (n.x is None and n.room_id == session.room_id)
+                ]
+            return [n for n in all_npcs if n.room_id == session.room_id]
 
         if verb == "talk":
             if not target:
@@ -445,7 +460,7 @@ class GameEngine:
                     session.player_id, {"type": "error", "text": "Talk to whom?"}
                 )
                 return
-            npcs = await list_room_npcs(self.db, session.room_id)
+            npcs = await _npcs_here()
             q = target.strip().lower()
             npc = next((n for n in npcs if q in n.name.lower()), None)
             if npc is None:
@@ -505,7 +520,7 @@ class GameEngine:
                     session.player_id, {"type": "error", "text": "Attack whom?"}
                 )
                 return
-            npcs = await list_room_npcs(self.db, session.room_id)
+            npcs = await _npcs_here()
             q = target.strip().lower()
             npc = next((n for n in npcs if q in n.name.lower()), None)
             if npc is None:
@@ -565,42 +580,109 @@ class GameEngine:
         )
 
     async def process_tick(self, _tick_number: int) -> None:
-        """Periodic world tick: hostile NPCs in active rooms attack players."""
+        """Periodic world tick: hostile NPCs aggro/chase nearby players and attack."""
         if self.db is None or not self.players:
             return
 
-        from src.db.npcs import list_room_npcs, update_character_vitals
+        from src.db.npcs import (
+            list_all_living_npcs,
+            update_character_vitals,
+            update_npc_location,
+        )
 
-        for session in list(self.players.values()):
-            room_here = (
-                self.world.room_at(session.x, session.y)
-                if self.world.tiles and session.x is not None and session.y is not None
-                else self.world.get_room(session.room_id)
-            )
-            if room_here is None:
+        all_npcs = await list_all_living_npcs(self.db)
+        sessions = list(self.players.values())
+
+        for npc in all_npcs:
+            if npc.aggressiveness != "hostile":
                 continue
-            npcs = await list_room_npcs(self.db, room_here.id)
-            for npc in npcs:
-                if npc.aggressiveness != "hostile":
+            tpl = self.npc_templates.get(npc.template_id)
+            dmg = tpl.attack_damage if tpl else 2
+            aggro_radius = tpl.aggro_radius if tpl else 4
+
+            if self.world.tiles and npc.x is not None and npc.y is not None:
+                grid_players = [
+                    s for s in sessions if s.x is not None and s.y is not None
+                ]
+                if not grid_players:
                     continue
-                tpl = self.npc_templates.get(npc.template_id)
-                dmg = tpl.attack_damage if tpl else 2
-                updated_char = await update_character_vitals(
-                    self.db, session.player_id, hp_delta=-dmg
+                target_session = min(
+                    grid_players,
+                    key=lambda s: abs(s.x - npc.x) + abs(s.y - npc.y),
                 )
-                if updated_char is None:
-                    continue
-                await self.broadcaster.send_to_player(
-                    session.player_id,
-                    {
-                        "type": "error",
-                        "text": f"{npc.name} strikes you for {dmg} damage! (HP {updated_char.hp}/{updated_char.max_hp})",
-                    },
-                )
-                await self.broadcaster.send_to_player(
-                    session.player_id,
-                    {"type": "character", "character": updated_char.to_dict()},
-                )
+                dist = abs(target_session.x - npc.x) + abs(target_session.y - npc.y)
+                if dist <= 1:
+                    await self._npc_attack_player(npc.name, dmg, target_session)
+                elif aggro_radius > 0 and dist <= aggro_radius:
+                    step = self._next_step_toward(
+                        npc.x, npc.y, target_session.x, target_session.y
+                    )
+                    if step is not None:
+                        nx, ny = step
+                        dest_room = self.world.room_at(nx, ny)
+                        await update_npc_location(
+                            self.db,
+                            npc.id,
+                            room_id=dest_room.id if dest_room else None,
+                            x=nx,
+                            y=ny,
+                        )
+                        await self.broadcaster.send_to_player(
+                            target_session.player_id,
+                            {
+                                "type": "info",
+                                "text": f"{npc.name} spots you and rushes closer!",
+                            },
+                        )
+                        await self._send_room_view(target_session)
+            else:
+                for session in sessions:
+                    if session.room_id == npc.room_id:
+                        await self._npc_attack_player(npc.name, dmg, session)
+
+    def _next_step_toward(
+        self, sx: int, sy: int, tx: int, ty: int
+    ) -> tuple[int, int] | None:
+        """Return an adjacent passable tile that reduces Manhattan distance to (tx, ty)."""
+        cur_dist = abs(tx - sx) + abs(ty - sy)
+        candidates: list[tuple[int, int, int]] = []
+        for dx, dy in DIRECTION_DELTAS.values():
+            nx, ny = sx + dx, sy + dy
+            tile = self.world.get_tile(nx, ny)
+            if tile is None or not tile.passable:
+                continue
+            new_dist = abs(tx - nx) + abs(ty - ny)
+            if new_dist < cur_dist:
+                candidates.append((new_dist, nx, ny))
+        if not candidates:
+            return None
+        candidates.sort(key=lambda item: item[0])
+        return candidates[0][1], candidates[0][2]
+
+    async def _npc_attack_player(
+        self, npc_name: str, dmg: int, session: PlayerSession
+    ) -> None:
+        """Apply hostile NPC melee damage to a player and push updated character state."""
+        if self.db is None:
+            return
+        from src.db.npcs import update_character_vitals
+
+        updated_char = await update_character_vitals(
+            self.db, session.player_id, hp_delta=-dmg
+        )
+        if updated_char is None:
+            return
+        await self.broadcaster.send_to_player(
+            session.player_id,
+            {
+                "type": "error",
+                "text": f"{npc_name} strikes you for {dmg} damage! (HP {updated_char.hp}/{updated_char.max_hp})",
+            },
+        )
+        await self.broadcaster.send_to_player(
+            session.player_id,
+            {"type": "character", "character": updated_char.to_dict()},
+        )
 
     async def _handle_stats(self, session: PlayerSession) -> None:
         if self.db is not None:
@@ -672,11 +754,23 @@ class GameEngine:
 
         if self.db is not None:
             from src.db.items import list_room_items
-            from src.db.npcs import list_room_npcs
+            from src.db.npcs import list_all_living_npcs
 
             if room_here is not None:
                 items = [it.name for it in await list_room_items(self.db, room_here.id)]
-                npcs = [n.name for n in await list_room_npcs(self.db, room_here.id)]
+
+            all_npcs = await list_all_living_npcs(self.db)
+            for n in all_npcs:
+                if self.world.tiles and px is not None and py is not None and n.x is not None and n.y is not None:
+                    if n.x == px and n.y == py:
+                        npcs.append(n.name)
+                elif room_here is not None and n.room_id == room_here.id:
+                    npcs.append(n.name)
+
+                if n.x is not None and n.y is not None:
+                    room_npc_coords.setdefault((n.x, n.y), (n.name, n.aggressiveness))
+                elif n.room_id and (r := self.world.get_room(n.room_id)) and r.x is not None and r.y is not None:
+                    room_npc_coords.setdefault((r.x, r.y), (n.name, n.aggressiveness))
 
             for r in self.world.rooms.values():
                 if r.x is None or r.y is None:
@@ -684,9 +778,6 @@ class GameEngine:
                 r_items = await list_room_items(self.db, r.id)
                 if r_items:
                     room_item_coords.add((r.x, r.y))
-                r_npcs = await list_room_npcs(self.db, r.id)
-                if r_npcs:
-                    room_npc_coords[(r.x, r.y)] = (r_npcs[0].name, r_npcs[0].aggressiveness)
 
         map_rooms = [
             {

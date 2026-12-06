@@ -107,6 +107,8 @@ class NpcModel(Base):
     room_id: Mapped[str | None] = mapped_column(
         String, ForeignKey("rooms.id", ondelete="SET NULL"), nullable=True
     )
+    x: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    y: Mapped[int | None] = mapped_column(Integer, nullable=True)
     hp: Mapped[int] = mapped_column(Integer, nullable=False)
     max_hp: Mapped[int] = mapped_column(Integer, nullable=False)
     aggressiveness: Mapped[str] = mapped_column(String, nullable=False, default="neutral")
