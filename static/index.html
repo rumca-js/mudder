@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Mudder</title>
-  <link rel="stylesheet" href="/css/style.css?v=4">
+  <link rel="stylesheet" href="/css/style.css?v=5">
 </head>
 <body data-theme="dark-fantasy">
   <div class="app">
@@ -94,6 +94,14 @@
           <label for="new-class">Class</label>
           <select id="new-class"></select>
         </div>
+        <div class="attr-section">
+          <div class="attr-header">
+            <span class="attr-title">Ability Scores (Point Buy)</span>
+            <span id="attr-points" class="attr-points">Points remaining: 27 / 27</span>
+            <button id="btn-attr-reset" type="button">Reset</button>
+          </div>
+          <div id="attr-grid" class="attr-grid"></div>
+        </div>
         <p id="creator-preview" class="screen-sub"></p>
         <div class="form-actions">
           <button type="submit" class="btn-primary">Create &amp; Enter World</button>
@@ -145,6 +153,6 @@
     </div>
   </div>
 
-  <script type="module" src="/js/client.js?v=4"></script>
+  <script type="module" src="/js/client.js?v=5"></script>
 </body>
 </html>

@@ -409,3 +409,82 @@ button:hover {
   outline: none;
   padding: 4px;
 }
+
+.attr-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.15);
+}
+
+.attr-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+}
+
+.attr-title {
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.attr-points {
+  color: var(--muted);
+  margin-right: auto;
+}
+
+.attr-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.attr-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--panel);
+  font-size: 12px;
+}
+
+.attr-label {
+  font-weight: 700;
+  min-width: 32px;
+}
+
+.attr-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.attr-btn {
+  padding: 2px 7px;
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.attr-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.attr-score {
+  min-width: 20px;
+  text-align: center;
+  font-weight: 700;
+}
+
+.attr-mod {
+  min-width: 28px;
+  text-align: right;
+  color: var(--muted);
+}

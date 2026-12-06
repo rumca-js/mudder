@@ -28,6 +28,9 @@ const newNameInput = document.getElementById("new-name");
 const newRaceSelect = document.getElementById("new-race");
 const newClassSelect = document.getElementById("new-class");
 const creatorPreviewEl = document.getElementById("creator-preview");
+const attrPointsEl = document.getElementById("attr-points");
+const attrGridEl = document.getElementById("attr-grid");
+const btnAttrReset = document.getElementById("btn-attr-reset");
 const charErrorEl = document.getElementById("char-error");
 
 const screenWorld = document.getElementById("screen-world");
@@ -52,6 +55,24 @@ let activeScreen = "connect";
 let racesById = {};
 let classesById = {};
 let lastMapState = null;
+
+const DEFAULT_POINT_BUY = {
+  pool: 27,
+  min: 8,
+  max: 15,
+  costs: { 8: 0, 9: 1, 10: 2, 11: 3, 12: 4, 13: 5, 14: 7, 15: 9 },
+  abilities: ["strength", "dexterity", "constitution", "intelligence", "wisdom", "charisma"],
+};
+const ABILITY_LABELS = {
+  strength: "STR",
+  dexterity: "DEX",
+  constitution: "CON",
+  intelligence: "INT",
+  wisdom: "WIS",
+  charisma: "CHA",
+};
+let pointBuyConfig = { ...DEFAULT_POINT_BUY };
+let creatorAttrs = Object.fromEntries(DEFAULT_POINT_BUY.abilities.map((a) => [a, DEFAULT_POINT_BUY.min]));
 
 // Default host/port to current origin
 serverHostInput.value = window.location.hostname || "localhost";
@@ -254,6 +275,98 @@ function handleServerEvent(event) {
   }
 }
 
+function abilityModifier(score) {
+  return Math.floor((score - 10) / 2);
+}
+
+function formatMod(mod) {
+  return mod >= 0 ? `+${mod}` : `${mod}`;
+}
+
+function getSpentPoints() {
+  return pointBuyConfig.abilities.reduce((sum, name) => {
+    const score = creatorAttrs[name] ?? pointBuyConfig.min;
+    const cost = pointBuyConfig.costs[score] ?? pointBuyConfig.costs[String(score)] ?? 0;
+    return sum + cost;
+  }, 0);
+}
+
+function resetCreatorAttributes() {
+  creatorAttrs = Object.fromEntries(pointBuyConfig.abilities.map((a) => [a, pointBuyConfig.min]));
+  renderAttributeGrid();
+  updateCreatorPreview();
+}
+
+function renderAttributeGrid() {
+  const spent = getSpentPoints();
+  const remaining = pointBuyConfig.pool - spent;
+  attrPointsEl.textContent = `Points remaining: ${remaining} / ${pointBuyConfig.pool}`;
+  attrGridEl.innerHTML = "";
+
+  for (const name of pointBuyConfig.abilities) {
+    const score = creatorAttrs[name] ?? pointBuyConfig.min;
+    const currentCost = pointBuyConfig.costs[score] ?? pointBuyConfig.costs[String(score)] ?? 0;
+    const nextCost = pointBuyConfig.costs[score + 1] ?? pointBuyConfig.costs[String(score + 1)];
+    const canDec = score > pointBuyConfig.min;
+    const canInc = score < pointBuyConfig.max && nextCost !== undefined && nextCost - currentCost <= remaining;
+
+    const row = document.createElement("div");
+    row.className = "attr-row";
+
+    const label = document.createElement("span");
+    label.className = "attr-label";
+    label.textContent = ABILITY_LABELS[name] || name.slice(0, 3).toUpperCase();
+    label.title = name;
+
+    const controls = document.createElement("div");
+    controls.className = "attr-controls";
+
+    const decBtn = document.createElement("button");
+    decBtn.type = "button";
+    decBtn.className = "attr-btn";
+    decBtn.textContent = "-";
+    decBtn.disabled = !canDec;
+    decBtn.addEventListener("click", () => {
+      if (creatorAttrs[name] > pointBuyConfig.min) {
+        creatorAttrs[name] -= 1;
+        renderAttributeGrid();
+        updateCreatorPreview();
+      }
+    });
+
+    const scoreEl = document.createElement("span");
+    scoreEl.className = "attr-score";
+    scoreEl.textContent = String(score);
+
+    const incBtn = document.createElement("button");
+    incBtn.type = "button";
+    incBtn.className = "attr-btn";
+    incBtn.textContent = "+";
+    incBtn.disabled = !canInc;
+    incBtn.addEventListener("click", () => {
+      const rem = pointBuyConfig.pool - getSpentPoints();
+      const cur = creatorAttrs[name];
+      const curC = pointBuyConfig.costs[cur] ?? pointBuyConfig.costs[String(cur)] ?? 0;
+      const nxtC = pointBuyConfig.costs[cur + 1] ?? pointBuyConfig.costs[String(cur + 1)];
+      if (cur < pointBuyConfig.max && nxtC !== undefined && nxtC - curC <= rem) {
+        creatorAttrs[name] += 1;
+        renderAttributeGrid();
+        updateCreatorPreview();
+      }
+    });
+
+    const modEl = document.createElement("span");
+    modEl.className = "attr-mod";
+    modEl.textContent = `(${formatMod(abilityModifier(score))})`;
+
+    controls.append(decBtn, scoreEl, incBtn, modEl);
+    row.append(label, controls);
+    attrGridEl.appendChild(row);
+  }
+}
+
+btnAttrReset.addEventListener("click", resetCreatorAttributes);
+
 function updateCreatorPreview() {
   const race = racesById[newRaceSelect.value];
   const cls = classesById[newClassSelect.value];
@@ -261,9 +374,12 @@ function updateCreatorPreview() {
     creatorPreviewEl.textContent = "";
     return;
   }
-  const hp = Math.max(1, cls.base_hp + race.hp_bonus);
-  const sta = Math.max(0, cls.base_stamina + race.stamina_bonus);
-  const mana = Math.max(0, cls.base_mana + race.mana_bonus);
+  const conMod = abilityModifier(creatorAttrs.constitution ?? 10);
+  const dexMod = abilityModifier(creatorAttrs.dexterity ?? 10);
+  const intMod = abilityModifier(creatorAttrs.intelligence ?? 10);
+  const hp = Math.max(1, cls.base_hp + race.hp_bonus + conMod * 2);
+  const sta = Math.max(0, cls.base_stamina + race.stamina_bonus + dexMod);
+  const mana = Math.max(0, cls.base_mana + race.mana_bonus + intMod);
   creatorPreviewEl.textContent = `${race.name} ${cls.name}: HP ${hp} | STA ${sta} | MANA ${mana} — ${cls.description}`;
 }
 
@@ -294,9 +410,13 @@ async function connectToServer() {
     ]);
     if (!tplRes.ok || !charsRes.ok) throw new Error("Failed to load character data.");
 
-    const { races, classes } = await tplRes.json();
+    const { races, classes, point_buy: pointBuy } = await tplRes.json();
     racesById = Object.fromEntries(races.map((r) => [r.id, r]));
     classesById = Object.fromEntries(classes.map((c) => [c.id, c]));
+    if (pointBuy) {
+      pointBuyConfig = pointBuy;
+    }
+    resetCreatorAttributes();
 
     newRaceSelect.innerHTML = "";
     for (const r of races) {
@@ -407,7 +527,7 @@ createForm.addEventListener("submit", async (e) => {
     const res = await fetch(`${getServerOrigin()}/api/characters`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, race, class: charClass }),
+      body: JSON.stringify({ name, race, class: charClass, attributes: creatorAttrs }),
     });
     const data = await res.json();
     if (!res.ok) {
@@ -417,6 +537,7 @@ createForm.addEventListener("submit", async (e) => {
 
     const created = data.character;
     newNameInput.value = "";
+    resetCreatorAttributes();
     enterWorldWithCharacter(created.id, created.name);
   } catch {
     showError(charErrorEl, "Failed to create character.");

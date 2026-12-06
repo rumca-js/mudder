@@ -17,7 +17,12 @@ from src.db import (
     sync_world,
     update_character_location,
 )
-from src.engine.character import compute_starting_stats, load_classes, load_races
+from src.engine.character import (
+    compute_starting_stats,
+    load_classes,
+    load_races,
+    validate_point_buy,
+)
 from src.engine.world import load_world
 from src.main import CLASSES_FILE, RACES_FILE, STARTER_WORLD_FILE, create_app
 
@@ -125,3 +130,61 @@ class CharacterPersistenceTests(unittest.TestCase):
                     resumed_ev = ws.receive_json()
                     self.assertEqual(resumed_ev["room_id"], "starter:gate")
                     self.assertEqual((resumed_ev["x"], resumed_ev["y"]), (5, 9))
+
+    def test_point_buy_validation_and_api_attributes(self) -> None:
+        valid = {
+            "strength": 15,
+            "dexterity": 14,
+            "constitution": 14,
+            "intelligence": 10,
+            "wisdom": 10,
+            "charisma": 8,
+        }
+        self.assertEqual(validate_point_buy(valid), valid)
+
+        with self.assertRaises(ValueError):
+            validate_point_buy({**valid, "charisma": 15})  # over 27-point pool
+
+        with self.assertRaises(ValueError):
+            validate_point_buy({**valid, "strength": 16})  # out of range
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            app = create_app(
+                world_file=STARTER_WORLD_FILE,
+                races_file=RACES_FILE,
+                classes_file=CLASSES_FILE,
+                db_path=Path(tmpdir) / "attrs.db",
+                tick_interval=0.05,
+            )
+            with TestClient(app) as client:
+                tpl = client.get("/api/templates").json()
+                self.assertEqual(tpl["point_buy"]["pool"], 27)
+
+                bad_res = client.post(
+                    "/api/characters",
+                    json={
+                        "name": "Munchkin",
+                        "race": "human",
+                        "class": "warrior",
+                        "attributes": {k: 15 for k in valid},
+                    },
+                )
+                self.assertEqual(bad_res.status_code, 400)
+
+                ok_res = client.post(
+                    "/api/characters",
+                    json={
+                        "name": "Valen",
+                        "race": "human",
+                        "class": "warrior",
+                        "attributes": valid,
+                    },
+                )
+                self.assertEqual(ok_res.status_code, 201)
+                char = ok_res.json()["character"]
+                self.assertEqual(char["strength"], 15)
+                self.assertEqual(char["constitution"], 14)
+                # warrior base_hp 24 + human hp_bonus 0 + con_mod (+2) * 2 = 28
+                self.assertEqual(char["max_hp"], 28)
+                # warrior base_stamina 14 + human stamina_bonus 2 + dex_mod (+2) = 18
+                self.assertEqual(char["stamina"], 18)

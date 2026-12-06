@@ -55,6 +55,12 @@ class CharacterModel(Base):
     max_hp: Mapped[int] = mapped_column(Integer, nullable=False)
     stamina: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     mana: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    strength: Mapped[int] = mapped_column(Integer, nullable=False, default=10)
+    dexterity: Mapped[int] = mapped_column(Integer, nullable=False, default=10)
+    constitution: Mapped[int] = mapped_column(Integer, nullable=False, default=10)
+    intelligence: Mapped[int] = mapped_column(Integer, nullable=False, default=10)
+    wisdom: Mapped[int] = mapped_column(Integer, nullable=False, default=10)
+    charisma: Mapped[int] = mapped_column(Integer, nullable=False, default=10)
     room_id: Mapped[str | None] = mapped_column(
         String, ForeignKey("rooms.id", ondelete="SET NULL"), nullable=True
     )

@@ -32,6 +32,12 @@ class CharacterRecord:
     world_id: str | None
     x: int | None
     y: int | None
+    strength: int = 10
+    dexterity: int = 10
+    constitution: int = 10
+    intelligence: int = 10
+    wisdom: int = 10
+    charisma: int = 10
 
     @classmethod
     def from_model(cls, model: CharacterModel) -> CharacterRecord:
@@ -50,6 +56,12 @@ class CharacterRecord:
             world_id=model.world_id,
             x=model.x,
             y=model.y,
+            strength=model.strength,
+            dexterity=model.dexterity,
+            constitution=model.constitution,
+            intelligence=model.intelligence,
+            wisdom=model.wisdom,
+            charisma=model.charisma,
         )
 
     def to_dict(self) -> dict:
@@ -64,6 +76,12 @@ class CharacterRecord:
             "max_hp": self.max_hp,
             "stamina": self.stamina,
             "mana": self.mana,
+            "strength": self.strength,
+            "dexterity": self.dexterity,
+            "constitution": self.constitution,
+            "intelligence": self.intelligence,
+            "wisdom": self.wisdom,
+            "charisma": self.charisma,
             "room_id": self.room_id,
             "world_id": self.world_id,
             "x": self.x,
@@ -166,9 +184,11 @@ async def create_character(
     world_id: str,
     x: int | None = None,
     y: int | None = None,
+    attributes: dict[str, int] | None = None,
 ) -> CharacterRecord:
     """Insert a new character and return its persisted record."""
     char_id = str(uuid.uuid4())
+    attrs = attributes or {}
 
     def _insert(session: Session) -> CharacterRecord:
         model = CharacterModel(
@@ -182,6 +202,12 @@ async def create_character(
             max_hp=max_hp,
             stamina=stamina,
             mana=mana,
+            strength=attrs.get("strength", 10),
+            dexterity=attrs.get("dexterity", 10),
+            constitution=attrs.get("constitution", 10),
+            intelligence=attrs.get("intelligence", 10),
+            wisdom=attrs.get("wisdom", 10),
+            charisma=attrs.get("charisma", 10),
             room_id=room_id,
             world_id=world_id,
             x=x,

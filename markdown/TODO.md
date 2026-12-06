@@ -2,7 +2,6 @@
 > Move done things into DONE
 
 # TODO
- - start game leads into character creators. something like D&D. strength, dexterity, etc. name class,
  - [ ] Enhance combat mechanics with status effects, tick-based cooldowns, and player death/respawn handling.
 
 # DONE
@@ -52,4 +51,7 @@
 ## 10. Map Viewport & Top HUD
 - [x] Send 2D `(x, y)` room map data in `room` events and add `stats` command.
 - [x] Render `#map-panel` (`ascii` / `glyph` / `none`) and Top HUD quick-action buttons (`Look`, `Stats`, `Inventory`, `Help`).
+
+## 11. D&D Ability Scores & Point-Buy Character Creator
+- [x] Add 6 D&D attributes (`strength`, `dexterity`, `constitution`, `intelligence`, `wisdom`, `charisma`) with 27-point buy validation, DB persistence, stat modifiers, and interactive `-`/`+` creator UI.
 

@@ -9,7 +9,18 @@ from pydantic import BaseModel, Field
 from sqlalchemy.exc import IntegrityError
 
 from src.db import Database, create_character, get_character_by_name, list_characters
-from src.engine.character import ClassTemplate, RaceTemplate, compute_starting_stats
+from src.engine.character import (
+    ABILITY_NAMES,
+    DEFAULT_ATTRIBUTES,
+    POINT_BUY_COSTS,
+    POINT_BUY_MAX,
+    POINT_BUY_MIN,
+    POINT_BUY_POOL,
+    ClassTemplate,
+    RaceTemplate,
+    compute_starting_stats,
+    validate_point_buy,
+)
 from src.engine.world import World
 
 
@@ -19,6 +30,7 @@ class CreateCharacterRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=24)
     race: str = Field(..., min_length=1)
     char_class: str = Field(..., alias="class", min_length=1)
+    attributes: dict[str, int] | None = None
 
 
 def create_api_router(
@@ -35,6 +47,13 @@ def create_api_router(
         return {
             "races": [asdict(r) for r in races.values()],
             "classes": [asdict(c) for c in classes.values()],
+            "point_buy": {
+                "pool": POINT_BUY_POOL,
+                "min": POINT_BUY_MIN,
+                "max": POINT_BUY_MAX,
+                "costs": {str(k): v for k, v in POINT_BUY_COSTS.items()},
+                "abilities": list(ABILITY_NAMES),
+            },
         }
 
     @router.get("/characters")
@@ -60,8 +79,16 @@ def create_api_router(
         if existing is not None:
             raise HTTPException(status_code=409, detail=f"Character '{clean_name}' already exists.")
 
+        if payload.attributes is not None:
+            try:
+                attributes = validate_point_buy(payload.attributes)
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+        else:
+            attributes = dict(DEFAULT_ATTRIBUTES)
+
         start_room = world.get_room(world.start_room_id)
-        max_hp, stamina, mana = compute_starting_stats(race, char_class)
+        max_hp, stamina, mana = compute_starting_stats(race, char_class, attributes)
 
         try:
             created = await create_character(
@@ -76,6 +103,7 @@ def create_api_router(
                 world_id=world.id,
                 x=start_room.x if start_room else None,
                 y=start_room.y if start_room else None,
+                attributes=attributes,
             )
         except IntegrityError as exc:
             raise HTTPException(

@@ -7,7 +7,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TypeVar
 
-from sqlalchemy import Engine, create_engine, event
+from sqlalchemy import Engine, create_engine, event, text
 from sqlalchemy.orm import Session
 
 from src.db.models import Base
@@ -45,6 +45,29 @@ def create_sqlite_engine(db_path: str | Path) -> Engine:
 def init_schema(engine: Engine) -> None:
     """Create all ORM tables if they do not already exist."""
     Base.metadata.create_all(engine)
+    _ensure_character_attribute_columns(engine)
+
+
+def _ensure_character_attribute_columns(engine: Engine) -> None:
+    """Add D&D attribute columns to existing characters tables if missing."""
+    attr_cols = (
+        "strength",
+        "dexterity",
+        "constitution",
+        "intelligence",
+        "wisdom",
+        "charisma",
+    )
+    with engine.begin() as conn:
+        rows = conn.execute(text("PRAGMA table_info(characters);")).fetchall()
+        existing = {row[1] for row in rows}
+        for col in attr_cols:
+            if col not in existing:
+                conn.execute(
+                    text(
+                        f"ALTER TABLE characters ADD COLUMN {col} INTEGER NOT NULL DEFAULT 10;"
+                    )
+                )
 
 
 class Database:
