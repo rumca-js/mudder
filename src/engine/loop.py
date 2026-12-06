@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
 from src.engine.items import ItemTemplate
+from src.engine.npc import DialogGraph, NpcTemplate
 from src.engine.parser import parse_command
 from src.engine.world import Room, World
 
@@ -17,7 +18,7 @@ if TYPE_CHECKING:
 HELP_TEXT = (
     "Available commands: look (l), n/s/e/w (north/south/east/west), "
     "examine <item>, take <item>, drop <item>, inventory (i), equip <item>, use <item>, "
-    "say <msg>, shout <msg>, help"
+    "talk <npc>, choose <n>, attack <npc>, say <msg>, shout <msg>, help"
 )
 
 
@@ -47,6 +48,7 @@ class PlayerSession:
     player_id: str
     name: str
     room_id: str
+    active_dialog: tuple[str, str, str] | None = None  # (npc_name, dialog_id, node_id)
 
 
 class GameEngine:
@@ -58,11 +60,15 @@ class GameEngine:
         broadcaster: EventBroadcaster,
         db: Database | None = None,
         item_templates: dict[str, ItemTemplate] | None = None,
+        npc_templates: dict[str, NpcTemplate] | None = None,
+        dialogs: dict[str, DialogGraph] | None = None,
     ) -> None:
         self.world = world
         self.broadcaster = broadcaster
         self.db = db
         self.item_templates = item_templates or {}
+        self.npc_templates = npc_templates or {}
+        self.dialogs = dialogs or {}
         self.players: dict[str, PlayerSession] = {}
 
     def players_in_room(
@@ -169,6 +175,10 @@ class GameEngine:
             await self._handle_item_command(session, cmd.verb, cmd.target)
             return
 
+        if cmd.verb in {"talk", "choose", "attack"}:
+            await self._handle_npc_command(session, cmd.verb, cmd.target)
+            return
+
         await self.broadcaster.send_to_player(
             player_id,
             {"type": "error", "text": f"Unknown command: '{cmd.raw}'. Type 'help' for commands."},
@@ -197,6 +207,7 @@ class GameEngine:
 
         old_room_id = session.room_id
         session.room_id = next_room.id
+        session.active_dialog = None
 
         if self.db is not None:
             from src.db.characters import update_character_location
@@ -342,6 +353,175 @@ class GameEngine:
                     {"type": "character", "character": updated_char.to_dict()},
                 )
 
+    async def _handle_npc_command(
+        self, session: PlayerSession, verb: str, target: str | None
+    ) -> None:
+        if self.db is None:
+            await self.broadcaster.send_to_player(
+                session.player_id,
+                {"type": "error", "text": "Persistence is not enabled for NPCs."},
+            )
+            return
+
+        from src.db.items import list_character_items, set_world_flag
+        from src.db.npcs import damage_npc, list_room_npcs, update_character_vitals
+
+        if verb == "talk":
+            if not target:
+                await self.broadcaster.send_to_player(
+                    session.player_id, {"type": "error", "text": "Talk to whom?"}
+                )
+                return
+            npcs = await list_room_npcs(self.db, session.room_id)
+            q = target.strip().lower()
+            npc = next((n for n in npcs if q in n.name.lower()), None)
+            if npc is None:
+                await self.broadcaster.send_to_player(
+                    session.player_id, {"type": "error", "text": f"There is no '{target}' here."}
+                )
+                return
+            tpl = self.npc_templates.get(npc.template_id)
+            if tpl is None or not tpl.dialog_id or tpl.dialog_id not in self.dialogs:
+                await self.broadcaster.send_to_player(
+                    session.player_id, {"type": "info", "text": f"{npc.name} has nothing to say."}
+                )
+                return
+            graph = self.dialogs[tpl.dialog_id]
+            await self._send_dialog_node(session, npc.name, graph, graph.start_node)
+            return
+
+        if verb == "choose":
+            if session.active_dialog is None:
+                await self.broadcaster.send_to_player(
+                    session.player_id, {"type": "error", "text": "You are not in a conversation."}
+                )
+                return
+            if not target or not target.strip().isdigit():
+                await self.broadcaster.send_to_player(
+                    session.player_id, {"type": "error", "text": "Choose a numbered option (e.g. 'choose 1')."}
+                )
+                return
+            npc_name, dialog_id, node_id = session.active_dialog
+            graph = self.dialogs.get(dialog_id)
+            node = graph.nodes.get(node_id) if graph else None
+            idx = int(target.strip()) - 1
+            if graph is None or node is None or idx < 0 or idx >= len(node.choices):
+                await self.broadcaster.send_to_player(
+                    session.player_id, {"type": "error", "text": "Invalid dialog choice."}
+                )
+                return
+
+            choice = node.choices[idx]
+            flag_key = choice.effects.get("set_flag")
+            if isinstance(flag_key, str) and flag_key:
+                await set_world_flag(self.db, flag_key, True)
+
+            if choice.next_node and choice.next_node in graph.nodes:
+                await self._send_dialog_node(session, npc_name, graph, choice.next_node)
+            else:
+                session.active_dialog = None
+                await self.broadcaster.send_to_player(
+                    session.player_id,
+                    {"type": "info", "text": f"You finish speaking with {npc_name}."},
+                )
+            return
+
+        if verb == "attack":
+            if not target:
+                await self.broadcaster.send_to_player(
+                    session.player_id, {"type": "error", "text": "Attack whom?"}
+                )
+                return
+            npcs = await list_room_npcs(self.db, session.room_id)
+            q = target.strip().lower()
+            npc = next((n for n in npcs if q in n.name.lower()), None)
+            if npc is None:
+                await self.broadcaster.send_to_player(
+                    session.player_id, {"type": "error", "text": f"There is no '{target}' here."}
+                )
+                return
+
+            inv = await list_character_items(self.db, session.player_id)
+            has_weapon = any(it.equipped_slot == "main_hand" for it in inv)
+            dmg = 6 if has_weapon else 4
+            updated_npc = await damage_npc(self.db, npc.id, dmg)
+            if updated_npc is None:
+                return
+
+            if updated_npc.hp <= 0:
+                tpl = self.npc_templates.get(updated_npc.template_id)
+                xp_reward = tpl.xp_reward if tpl else 10
+                updated_char = await update_character_vitals(
+                    self.db, session.player_id, xp_delta=xp_reward
+                )
+                await self.broadcaster.broadcast_to_room(
+                    session.room_id,
+                    {
+                        "type": "system",
+                        "text": f"{session.name} strikes {updated_npc.name} for {dmg} damage and defeats them! (+{xp_reward} XP)",
+                    },
+                )
+                if updated_char is not None:
+                    await self.broadcaster.send_to_player(
+                        session.player_id,
+                        {"type": "character", "character": updated_char.to_dict()},
+                    )
+                await self._send_room_view(session)
+            else:
+                await self.broadcaster.broadcast_to_room(
+                    session.room_id,
+                    {
+                        "type": "system",
+                        "text": f"{session.name} hits {updated_npc.name} for {dmg} damage ({updated_npc.hp}/{updated_npc.max_hp} HP).",
+                    },
+                )
+
+    async def _send_dialog_node(
+        self, session: PlayerSession, npc_name: str, graph: DialogGraph, node_id: str
+    ) -> None:
+        node = graph.nodes[node_id]
+        session.active_dialog = (npc_name, graph.id, node_id)
+        await self.broadcaster.send_to_player(
+            session.player_id,
+            {
+                "type": "dialog",
+                "npc": npc_name,
+                "text": node.text,
+                "choices": [c.label for c in node.choices],
+            },
+        )
+
+    async def process_tick(self, _tick_number: int) -> None:
+        """Periodic world tick: hostile NPCs in active rooms attack players."""
+        if self.db is None or not self.players:
+            return
+
+        from src.db.npcs import list_room_npcs, update_character_vitals
+
+        for session in list(self.players.values()):
+            npcs = await list_room_npcs(self.db, session.room_id)
+            for npc in npcs:
+                if npc.aggressiveness != "hostile":
+                    continue
+                tpl = self.npc_templates.get(npc.template_id)
+                dmg = tpl.attack_damage if tpl else 2
+                updated_char = await update_character_vitals(
+                    self.db, session.player_id, hp_delta=-dmg
+                )
+                if updated_char is None:
+                    continue
+                await self.broadcaster.send_to_player(
+                    session.player_id,
+                    {
+                        "type": "error",
+                        "text": f"{npc.name} strikes you for {dmg} damage! (HP {updated_char.hp}/{updated_char.max_hp})",
+                    },
+                )
+                await self.broadcaster.send_to_player(
+                    session.player_id,
+                    {"type": "character", "character": updated_char.to_dict()},
+                )
+
     async def _send_room_view(self, session: PlayerSession) -> None:
         room: Room | None = self.world.get_room(session.room_id)
         if room is None:
@@ -350,10 +530,13 @@ class GameEngine:
         others = [p.name for p in self.players_in_room(room.id, exclude_player_id=session.player_id)]
         exits = sorted(room.exits.keys())
         items: list[str] = []
+        npcs: list[str] = []
         if self.db is not None:
             from src.db.items import list_room_items
+            from src.db.npcs import list_room_npcs
 
             items = [it.name for it in await list_room_items(self.db, room.id)]
+            npcs = [n.name for n in await list_room_npcs(self.db, room.id)]
 
         await self.broadcaster.send_to_player(
             session.player_id,
@@ -365,6 +548,7 @@ class GameEngine:
                 "exits": exits,
                 "players": others,
                 "items": items,
+                "npcs": npcs,
                 "x": room.x,
                 "y": room.y,
             },

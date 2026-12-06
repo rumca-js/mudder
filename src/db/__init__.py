@@ -31,6 +31,13 @@ from src.db.models import (
     WorldFlagModel,
     WorldModel,
 )
+from src.db.npcs import (
+    NpcRecord,
+    damage_npc,
+    list_room_npcs,
+    seed_room_npcs,
+    update_character_vitals,
+)
 
 __all__ = [
     "Base",
@@ -40,11 +47,13 @@ __all__ = [
     "ItemModel",
     "ItemRecord",
     "NpcModel",
+    "NpcRecord",
     "RoomModel",
     "WorldFlagModel",
     "WorldModel",
     "create_character",
     "create_sqlite_engine",
+    "damage_npc",
     "drop_item",
     "equip_item",
     "get_character_by_id",
@@ -54,10 +63,13 @@ __all__ = [
     "list_character_items",
     "list_characters",
     "list_room_items",
+    "list_room_npcs",
     "seed_room_items",
+    "seed_room_npcs",
     "set_world_flag",
     "sync_world",
     "take_item",
     "update_character_location",
+    "update_character_vitals",
     "use_item",
 ]

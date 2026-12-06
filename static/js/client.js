@@ -12,6 +12,7 @@ const roomCoordsEl = document.getElementById("room-coords");
 const roomDescEl = document.getElementById("room-desc");
 const roomExitsEl = document.getElementById("room-exits");
 const roomItemsEl = document.getElementById("room-items");
+const roomNpcsEl = document.getElementById("room-npcs");
 const roomPlayersEl = document.getElementById("room-players");
 const eventLogEl = document.getElementById("event-log");
 const commandForm = document.getElementById("command-form");
@@ -48,6 +49,7 @@ function updateLocationBanner(event) {
   roomDescEl.textContent = event.description || "";
   roomExitsEl.textContent = event.exits && event.exits.length ? event.exits.join(", ") : "none";
   roomItemsEl.textContent = event.items && event.items.length ? event.items.join(", ") : "none";
+  roomNpcsEl.textContent = event.npcs && event.npcs.length ? event.npcs.join(", ") : "none";
   roomPlayersEl.textContent =
     event.players && event.players.length ? event.players.join(", ") : "alone";
 }
@@ -62,6 +64,15 @@ function handleServerEvent(event) {
     updateLocationBanner(event);
     const exits = event.exits && event.exits.length ? event.exits.join(", ") : "none";
     appendLog(`[${event.title}] ${event.description} (Exits: ${exits})`, "room");
+    return;
+  }
+
+  if (event.type === "dialog") {
+    appendLog(`${event.npc}: "${event.text}"`, "say");
+    if (event.choices && event.choices.length) {
+      const opts = event.choices.map((c, idx) => `[${idx + 1}] ${c}`).join("  ");
+      appendLog(`Choices (type 'choose <n>'): ${opts}`, "info");
+    }
     return;
   }
 

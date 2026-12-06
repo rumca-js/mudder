@@ -8,10 +8,11 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from src.db import Database, seed_room_items, sync_world
+from src.db import Database, seed_room_items, seed_room_npcs, sync_world
 from src.engine.character import load_classes, load_races
 from src.engine.items import load_item_templates
 from src.engine.loop import GameEngine, GameTickLoop
+from src.engine.npc import load_dialogs, load_npc_templates
 from src.engine.world import load_world
 from src.server.api import create_api_router
 from src.server.ws import RoomBroadcaster, create_ws_router
@@ -23,6 +24,8 @@ STARTER_WORLD_FILE = DATA_DIR / "worlds" / "starter" / "world.json"
 RACES_FILE = DATA_DIR / "races.json"
 CLASSES_FILE = DATA_DIR / "classes.json"
 ITEMS_DIR = DATA_DIR / "items"
+CHARACTERS_DIR = DATA_DIR / "characters"
+DIALOGS_DIR = DATA_DIR / "dialogs"
 DEFAULT_DB_PATH = BASE_DIR / "mudder.db"
 
 
@@ -31,6 +34,8 @@ def create_app(
     races_file: Path = RACES_FILE,
     classes_file: Path = CLASSES_FILE,
     items_dir: Path = ITEMS_DIR,
+    characters_dir: Path = CHARACTERS_DIR,
+    dialogs_dir: Path = DIALOGS_DIR,
     db_path: Path = DEFAULT_DB_PATH,
     tick_interval: float = 1.0,
 ) -> FastAPI:
@@ -39,6 +44,8 @@ def create_app(
     races = load_races(races_file)
     classes = load_classes(classes_file)
     item_templates = load_item_templates(items_dir)
+    npc_templates = load_npc_templates(characters_dir)
+    dialogs = load_dialogs(dialogs_dir)
     db = Database(db_path)
     broadcaster = RoomBroadcaster()
     engine = GameEngine(
@@ -46,17 +53,20 @@ def create_app(
         broadcaster=broadcaster,
         db=db,
         item_templates=item_templates,
+        npc_templates=npc_templates,
+        dialogs=dialogs,
     )
     broadcaster.set_room_lookup(
         lambda pid: engine.players[pid].room_id if pid in engine.players else None
     )
-    tick_loop = GameTickLoop(tick_interval=tick_interval)
+    tick_loop = GameTickLoop(tick_interval=tick_interval, on_tick=engine.process_tick)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         db.initialize()
         await sync_world(db, world)
         await seed_room_items(db, world, item_templates)
+        await seed_room_npcs(db, world, npc_templates)
         tick_loop.start()
         try:
             yield

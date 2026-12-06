@@ -28,6 +28,7 @@
       "terrain": "wood",
       "passable": true,
       "items": ["starter:rusty_key"],
+      "npcs": ["starter:innkeeper"],
       "exits": {
         "south": "starter:square"
       }
@@ -53,6 +54,7 @@
       "y": 2,
       "terrain": "dirt",
       "passable": true,
+      "npcs": ["starter:goblin_scout"],
       "exits": {
         "north": "starter:square"
       }

@@ -21,6 +21,7 @@ class Room:
     terrain: str = "floor"
     passable: bool = True
     seed_items: list[str] = field(default_factory=list)
+    seed_npcs: list[str] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -56,6 +57,7 @@ def load_world(world_file: str | Path) -> World:
             terrain=raw_room.get("terrain", "floor"),
             passable=bool(raw_room.get("passable", True)),
             seed_items=list(raw_room.get("items", [])),
+            seed_npcs=list(raw_room.get("npcs", [])),
         )
         rooms[room.id] = room
 

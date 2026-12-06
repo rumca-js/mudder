@@ -1,0 +1,22 @@
+{
+  "starter:innkeeper": {
+    "template_id": "starter:innkeeper",
+    "name": "Barkeep Marta",
+    "max_hp": 30,
+    "aggressiveness": "friendly",
+    "dialog_id": "starter:marta",
+    "attack_damage": 1,
+    "xp_reward": 0,
+    "description": "A stout innkeeper wiping down oak mugs behind the counter."
+  },
+  "starter:goblin_scout": {
+    "template_id": "starter:goblin_scout",
+    "name": "Goblin Scout",
+    "max_hp": 10,
+    "aggressiveness": "hostile",
+    "dialog_id": null,
+    "attack_damage": 2,
+    "xp_reward": 15,
+    "description": "A wiry green-skinned scout clutching a jagged dagger."
+  }
+}

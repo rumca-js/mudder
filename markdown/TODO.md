@@ -40,4 +40,9 @@
 - [x] Persist `items` and `world_flags` via SQLAlchemy.
 - [x] Implement `examine`, `take`, `drop`, `inventory`, `equip`, and `use` commands.
 
+## 7. NPCs, Dialogs & Tick-Driven Behavior
+- [x] Add `data/characters/starter.json` and `data/dialogs/starter.json` templates and loaders.
+- [x] Persist `npcs` via SQLAlchemy and seed starter NPCs idempotently.
+- [x] Implement `talk`, `choose`, `attack` commands and hostile NPC tick behavior.
+
 ## 5. switched to sqlalchemy

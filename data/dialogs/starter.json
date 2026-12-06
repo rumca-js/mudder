@@ -1,0 +1,33 @@
+{
+  "starter:marta": {
+    "id": "starter:marta",
+    "start_node": "greeting",
+    "nodes": {
+      "greeting": {
+        "text": "Welcome to The Rusty Tankard! Trouble's been stirring near the South Gate.",
+        "choices": [
+          {
+            "label": "Ask about the South Gate",
+            "next_node": "gate_info",
+            "effects": {
+              "set_flag": "starter:heard_gate_rumor"
+            }
+          },
+          {
+            "label": "Leave",
+            "next_node": null
+          }
+        ]
+      },
+      "gate_info": {
+        "text": "A goblin scout's been prowling outside the oak gates. If you head south, keep your guard up.",
+        "choices": [
+          {
+            "label": "Thanks for the warning",
+            "next_node": null
+          }
+        ]
+      }
+    }
+  }
+}
