@@ -27,7 +27,7 @@ async def handle_stats(
                 {
                     "type": "info",
                     "text": (
-                        f"{record.name} — {record.race} {record.char_class} | "
+                        f"{record.name} — {record.race} {record.char_class} ({record.role}) | "
                         f"Lv {record.level} (XP {record.xp}) | "
                         f"HP {record.hp}/{record.max_hp} | STA {record.stamina} | MANA {record.mana} | "
                         f"STR {record.strength} DEX {record.dexterity} CON {record.constitution} "

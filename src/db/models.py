@@ -49,6 +49,7 @@ class CharacterModel(Base):
     name: Mapped[str] = mapped_column(String, nullable=False, unique=True)
     race: Mapped[str] = mapped_column(String, nullable=False)
     char_class: Mapped[str] = mapped_column("class", String, nullable=False)
+    role: Mapped[str] = mapped_column(String, nullable=False, default="manual")
     level: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     xp: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     hp: Mapped[int] = mapped_column(Integer, nullable=False)

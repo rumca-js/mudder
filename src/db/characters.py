@@ -38,6 +38,7 @@ class CharacterRecord:
     intelligence: int = 10
     wisdom: int = 10
     charisma: int = 10
+    role: str = "manual"
 
     @classmethod
     def from_model(cls, model: CharacterModel) -> CharacterRecord:
@@ -62,6 +63,7 @@ class CharacterRecord:
             intelligence=model.intelligence,
             wisdom=model.wisdom,
             charisma=model.charisma,
+            role=model.role,
         )
 
     def to_dict(self) -> dict:
@@ -70,6 +72,7 @@ class CharacterRecord:
             "name": self.name,
             "race": self.race,
             "class": self.char_class,
+            "role": self.role,
             "level": self.level,
             "xp": self.xp,
             "hp": self.hp,
@@ -185,6 +188,7 @@ async def create_character(
     x: int | None = None,
     y: int | None = None,
     attributes: dict[str, int] | None = None,
+    role: str = "manual",
 ) -> CharacterRecord:
     """Insert a new character and return its persisted record."""
     char_id = str(uuid.uuid4())
@@ -196,6 +200,7 @@ async def create_character(
             name=name,
             race=race,
             char_class=char_class,
+            role=role,
             level=1,
             xp=0,
             hp=max_hp,
@@ -247,3 +252,21 @@ async def update_character_location(
         session.execute(stmt)
 
     await db.write(_update)
+
+
+async def update_character_role(
+    db: Database, character_id: str, role: str
+) -> CharacterRecord | None:
+    """Persist a character's combat role/stance and return the updated record."""
+
+    def _update(session: Session) -> CharacterRecord | None:
+        char = session.get(CharacterModel, character_id)
+        if char is None:
+            return None
+        char.role = role
+        char.updated_at = func.datetime("now")
+        session.flush()
+        session.refresh(char)
+        return CharacterRecord.from_model(char)
+
+    return await db.write(_update)

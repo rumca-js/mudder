@@ -32,6 +32,7 @@ const createForm = document.getElementById("create-form");
 const newNameInput = document.getElementById("new-name");
 const newRaceSelect = document.getElementById("new-race");
 const newClassSelect = document.getElementById("new-class");
+const newRoleSelect = document.getElementById("new-role");
 const creatorPreviewEl = document.getElementById("creator-preview");
 const attrPointsEl = document.getElementById("attr-points");
 const attrGridEl = document.getElementById("attr-grid");
@@ -573,13 +574,14 @@ createForm.addEventListener("submit", async (e) => {
   const name = newNameInput.value.trim();
   const race = newRaceSelect.value;
   const charClass = newClassSelect.value;
+  const role = newRoleSelect ? newRoleSelect.value : "manual";
   if (!name) return;
 
   try {
     const res = await fetch(`${getServerOrigin()}/api/characters`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, race, class: charClass, attributes: creatorAttrs }),
+      body: JSON.stringify({ name, race, class: charClass, role, attributes: creatorAttrs }),
     });
     const data = await res.json();
     if (!res.ok) {

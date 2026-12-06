@@ -6,7 +6,7 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING
 
-from src.engine.combat import handle_npc_command, process_world_tick
+from src.engine.combat import handle_npc_command, handle_role_command, process_world_tick
 from src.engine.item_commands import handle_item_command
 from src.engine.items import ItemTemplate
 from src.engine.npc import DialogGraph, NpcTemplate
@@ -36,7 +36,7 @@ __all__ = [
 HELP_TEXT = (
     "Available commands: look (l), stats, n/s/e/w (north/south/east/west), "
     "examine <item>, take <item>, drop <item>, inventory (i), equip <item>, use <item>, "
-    "talk <npc>, choose <n>, attack <npc>, stop, say <msg>, shout <msg>, help"
+    "talk <npc>, choose <n>, attack <npc>, stop, role <defend|manual|passive>, say <msg>, shout <msg>, help"
 )
 
 
@@ -95,6 +95,7 @@ class GameEngine:
             room_id=target_room_id,
             x=start_x,
             y=start_y,
+            role=(character.get("role", "manual") if character else "manual"),
         )
         self.players[player_id] = session
 
@@ -189,6 +190,10 @@ class GameEngine:
                 cmd.verb,
                 cmd.target,
             )
+            return
+
+        if cmd.verb == "role":
+            await handle_role_command(self.db, self.broadcaster, session, cmd.target)
             return
 
         if cmd.verb in {"talk", "choose", "attack", "stop"}:

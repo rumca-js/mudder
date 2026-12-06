@@ -424,3 +424,91 @@ class NpcAndTickTests(unittest.TestCase):
                     db.close()
 
         asyncio.run(_run())
+
+    def test_character_roles_defend_and_passive(self) -> None:
+        async def _run() -> None:
+            with tempfile.TemporaryDirectory() as tmpdir:
+                world = load_world(STARTER_WORLD_FILE)
+                npc_templates = load_npc_templates(CHARACTERS_DIR)
+                dialogs = load_dialogs(DIALOGS_DIR)
+                db = Database(Path(tmpdir) / "roles.db")
+                db.initialize()
+                try:
+                    await sync_world(db, world)
+                    await seed_room_npcs(db, world, npc_templates)
+
+                    char = await create_character(
+                        db,
+                        name="Guardian",
+                        race="dwarf",
+                        char_class="warrior",
+                        max_hp=28,
+                        stamina=16,
+                        mana=4,
+                        room_id="starter:gate",
+                        world_id="starter",
+                        x=5,
+                        y=9,
+                        role="defend",
+                    )
+
+                    broadcaster = RoomBroadcaster()
+                    engine = GameEngine(
+                        world=world,
+                        broadcaster=broadcaster,
+                        db=db,
+                        npc_templates=npc_templates,
+                        dialogs=dialogs,
+                    )
+                    broadcaster.set_room_lookup(
+                        lambda pid: engine.players[pid].room_id
+                        if pid in engine.players
+                        else None
+                    )
+                    inbox: list[dict] = []
+
+                    async def send_fn(ev: dict) -> None:
+                        inbox.append(ev)
+
+                    broadcaster.register(char.id, send_fn)
+                    await engine.add_player(
+                        char.id,
+                        char.name,
+                        room_id="starter:gate",
+                        character=char.to_dict(),
+                        x=5,
+                        y=9,
+                    )
+
+                    # Tick 1: Goblin attacks Guardian -> defend role auto-engages
+                    inbox.clear()
+                    await engine.process_tick(1)
+                    self.assertIsNotNone(engine.players[char.id].combat_target_id)
+                    self.assertTrue(
+                        any("automatically defend yourself" in e.get("text", "") for e in inbox)
+                    )
+
+                    # Tick 2: Guardian auto-retaliates against Goblin Scout (10 -> 6 HP)
+                    inbox.clear()
+                    await engine.process_tick(2)
+                    self.assertTrue(
+                        any("hits Goblin Scout for 4 damage (6/10 HP)" in e.get("text", "") for e in inbox)
+                    )
+
+                    # Switch to passive role: disengages and blocks attack command
+                    inbox.clear()
+                    await engine.handle_command(char.id, "role passive")
+                    self.assertIsNone(engine.players[char.id].combat_target_id)
+                    await engine.handle_command(char.id, "attack goblin")
+                    self.assertTrue(
+                        any("passive" in e.get("text", "").lower() for e in inbox)
+                    )
+
+                    # Tick 3: Goblin attacks, but passive player never retaliates
+                    inbox.clear()
+                    await engine.process_tick(3)
+                    self.assertIsNone(engine.players[char.id].combat_target_id)
+                finally:
+                    db.close()
+
+        asyncio.run(_run())

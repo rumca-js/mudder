@@ -82,6 +82,9 @@ def parse_command(raw_input: str) -> ParsedCommand:
     if head in {"stop", "disengage", "flee", "peace"}:
         return ParsedCommand(verb="stop", raw=cleaned)
 
+    if head in {"role", "stance"}:
+        return ParsedCommand(verb="role", target=rest, raw=cleaned)
+
     if head in {"say", "shout"}:
         return ParsedCommand(verb=head, target=rest, raw=cleaned)
 

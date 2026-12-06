@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from src.engine.character import VALID_ROLES
 from src.engine.npc import DialogGraph, NpcTemplate
 from src.engine.session import (
     CORPSE_LIFETIME_TICKS,
@@ -16,6 +17,57 @@ from src.engine.world import World
 
 if TYPE_CHECKING:
     from src.db.connection import Database
+
+
+async def handle_role_command(
+    db: Database | None,
+    broadcaster: EventBroadcaster,
+    session: PlayerSession,
+    target: str | None,
+) -> None:
+    """View or change a player's combat role (manual, defend, passive)."""
+    if not target:
+        await broadcaster.send_to_player(
+            session.player_id,
+            {
+                "type": "info",
+                "text": (
+                    f"Current role: {session.role}. "
+                    "Options: defend (auto-retaliate), manual (attack on command), passive (never attack)."
+                ),
+            },
+        )
+        return
+
+    new_role = target.strip().lower()
+    if new_role not in VALID_ROLES:
+        await broadcaster.send_to_player(
+            session.player_id,
+            {
+                "type": "error",
+                "text": f"Unknown role '{target}'. Choose from: {', '.join(VALID_ROLES)}.",
+            },
+        )
+        return
+
+    session.role = new_role
+    if new_role == "passive":
+        session.combat_target_id = None
+
+    if db is not None:
+        from src.db.characters import update_character_role
+
+        updated = await update_character_role(db, session.player_id, new_role)
+        if updated is not None:
+            await broadcaster.send_to_player(
+                session.player_id,
+                {"type": "character", "character": updated.to_dict()},
+            )
+
+    await broadcaster.send_to_player(
+        session.player_id,
+        {"type": "info", "text": f"Combat role set to '{new_role}'."},
+    )
 
 
 async def _send_dialog_node(
@@ -152,6 +204,15 @@ async def handle_npc_command(
         return
 
     if verb == "attack":
+        if session.role == "passive":
+            await broadcaster.send_to_player(
+                session.player_id,
+                {
+                    "type": "error",
+                    "text": "You are in 'passive' role and will not attack. Use 'role defend' or 'role manual' to fight.",
+                },
+            )
+            return
         if not target:
             await broadcaster.send_to_player(
                 session.player_id, {"type": "error", "text": "Attack whom?"}
@@ -271,6 +332,8 @@ async def npc_attack_player(
     npc_name: str,
     dmg: int,
     session: PlayerSession,
+    *,
+    npc_id: str | None = None,
 ) -> None:
     """Apply hostile NPC melee damage to a player and respawn on death."""
     if db is None:
@@ -342,6 +405,19 @@ async def npc_attack_player(
         session.player_id,
         {"type": "character", "character": updated_char.to_dict()},
     )
+    if (
+        npc_id is not None
+        and session.role == "defend"
+        and session.combat_target_id is None
+    ):
+        session.combat_target_id = npc_id
+        await broadcaster.send_to_player(
+            session.player_id,
+            {
+                "type": "info",
+                "text": f"You automatically defend yourself against {npc_name}! (Type 'stop' to disengage.)",
+            },
+        )
 
 
 async def process_world_tick(
@@ -393,7 +469,14 @@ async def process_world_tick(
             )
             if retaliate_target is not None:
                 await npc_attack_player(
-                    world, db, broadcaster, players, npc.name, dmg, retaliate_target
+                    world,
+                    db,
+                    broadcaster,
+                    players,
+                    npc.name,
+                    dmg,
+                    retaliate_target,
+                    npc_id=npc.id,
                 )
             continue
 
@@ -410,7 +493,14 @@ async def process_world_tick(
             dist = abs(target_session.x - npc.x) + abs(target_session.y - npc.y)
             if dist <= 1:
                 await npc_attack_player(
-                    world, db, broadcaster, players, npc.name, dmg, target_session
+                    world,
+                    db,
+                    broadcaster,
+                    players,
+                    npc.name,
+                    dmg,
+                    target_session,
+                    npc_id=npc.id,
                 )
             elif aggro_radius > 0 and dist <= aggro_radius:
                 step = next_step_toward(
@@ -438,5 +528,5 @@ async def process_world_tick(
             for session in sessions:
                 if session.room_id == npc.room_id:
                     await npc_attack_player(
-                        world, db, broadcaster, players, npc.name, dmg, session
+                        world, db, broadcaster, players, npc.name, dmg, session, npc_id=npc.id
                     )

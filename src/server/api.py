@@ -16,6 +16,7 @@ from src.engine.character import (
     POINT_BUY_MAX,
     POINT_BUY_MIN,
     POINT_BUY_POOL,
+    VALID_ROLES,
     ClassTemplate,
     RaceTemplate,
     compute_starting_stats,
@@ -31,6 +32,7 @@ class CreateCharacterRequest(BaseModel):
     race: str = Field(..., min_length=1)
     char_class: str = Field(..., alias="class", min_length=1)
     attributes: dict[str, int] | None = None
+    role: str = "manual"
 
 
 def create_api_router(
@@ -47,6 +49,7 @@ def create_api_router(
         return {
             "races": [asdict(r) for r in races.values()],
             "classes": [asdict(c) for c in classes.values()],
+            "roles": list(VALID_ROLES),
             "point_buy": {
                 "pool": POINT_BUY_POOL,
                 "min": POINT_BUY_MIN,
@@ -79,6 +82,13 @@ def create_api_router(
         if existing is not None:
             raise HTTPException(status_code=409, detail=f"Character '{clean_name}' already exists.")
 
+        role = payload.role.strip().lower()
+        if role not in VALID_ROLES:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Invalid role '{payload.role}'. Choose from: {', '.join(VALID_ROLES)}.",
+            )
+
         if payload.attributes is not None:
             try:
                 attributes = validate_point_buy(payload.attributes)
@@ -104,6 +114,7 @@ def create_api_router(
                 x=start_room.x if start_room else None,
                 y=start_room.y if start_room else None,
                 attributes=attributes,
+                role=role,
             )
         except IntegrityError as exc:
             raise HTTPException(
