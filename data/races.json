@@ -1,0 +1,26 @@
+{
+  "human": {
+    "id": "human",
+    "name": "Human",
+    "description": "Adaptable and resourceful.",
+    "hp_bonus": 0,
+    "stamina_bonus": 2,
+    "mana_bonus": 0
+  },
+  "elf": {
+    "id": "elf",
+    "name": "Elf",
+    "description": "Keen-eyed and attuned to arcane currents.",
+    "hp_bonus": -2,
+    "stamina_bonus": 0,
+    "mana_bonus": 4
+  },
+  "dwarf": {
+    "id": "dwarf",
+    "name": "Dwarf",
+    "description": "Stout, resilient, and steady under pressure.",
+    "hp_bonus": 4,
+    "stamina_bonus": 2,
+    "mana_bonus": -2
+  }
+}

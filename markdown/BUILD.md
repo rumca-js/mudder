@@ -1,15 +1,27 @@
 # Build, Run & Test
 
-> [!NOTE]
-> The Python source tree and package configuration have not been initialized yet. Update this file as soon as dependencies and entrypoints are added.
-
-## Planned Setup
+## Prerequisites
 
 - Python 3.11+
-- Virtual environment (`.venv`) with dependencies in `requirements.txt` or `pyproject.toml`.
+- Poetry
 
-## Planned Commands
+## Setup
 
-- **Install dependencies:** `pip install -r requirements.txt` (TBD)
-- **Run server:** `python -m src.main` (TBD)
-- **Run tests:** `pytest` (TBD)
+```bash
+make install
+# or: poetry install
+```
+
+## Run Server
+
+```bash
+make run
+# or: poetry run uvicorn src.main:app --reload
+```
+
+## Run Tests
+
+```bash
+make test
+# or: poetry run pytest
+```

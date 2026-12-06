@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mudder</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-title">MUDDER</span>
+        <span id="conn-status" class="status status--disconnected">Disconnected</span>
+      </div>
+      <div id="char-hud" class="char-hud">
+        <span id="hud-name">No character</span>
+        <span id="hud-stats" class="hud-stats"></span>
+      </div>
+    </header>
+
+    <section id="login-panel" class="login-panel">
+      <form id="select-form" class="login-row">
+        <label for="saved-character">Saved:</label>
+        <select id="saved-character">
+          <option value="">-- Select character --</option>
+        </select>
+        <button type="submit">Enter World</button>
+      </form>
+
+      <form id="create-form" class="login-row">
+        <label for="new-name">New:</label>
+        <input id="new-name" type="text" placeholder="Character name" maxlength="24" autocomplete="off" required>
+        <select id="new-race"></select>
+        <select id="new-class"></select>
+        <button type="submit">Create &amp; Enter</button>
+      </form>
+    </section>
+
+    <section id="location-banner" class="location-banner" aria-live="polite">
+      <div class="location-header">
+        <h1 id="room-title" class="room-title">Not Connected</h1>
+        <span id="room-coords" class="room-coords"></span>
+      </div>
+      <p id="room-desc" class="room-desc">Select or create a character to enter the world.</p>
+      <div class="location-meta">
+        <span><strong>Exits:</strong> <span id="room-exits">—</span></span>
+        <span><strong>Items:</strong> <span id="room-items">—</span></span>
+        <span><strong>Here:</strong> <span id="room-players">—</span></span>
+      </div>
+    </section>
+
+    <main id="event-log" class="event-log" aria-live="polite"></main>
+
+    <form id="command-form" class="command-form">
+      <span class="prompt">&gt;</span>
+      <input id="command-input" type="text" placeholder="Type a command (look, n, s, e, w, say, shout, help)..." autocomplete="off" autofocus>
+      <button type="submit">Send</button>
+    </form>
+  </div>
+
+  <script type="module" src="/js/client.js"></script>
+</body>
+</html>

@@ -1,0 +1,61 @@
+{
+  "id": "starter",
+  "name": "Oakvale",
+  "description": "A quiet frontier settlement where new adventurers begin.",
+  "start_room_id": "starter:square",
+  "rooms": [
+    {
+      "id": "starter:square",
+      "title": "Town Square",
+      "description": "A cobblestone square centered around an old stone fountain. Lanterns sway gently in the breeze.",
+      "x": 1,
+      "y": 1,
+      "terrain": "cobble",
+      "passable": true,
+      "items": ["starter:lantern"],
+      "exits": {
+        "north": "starter:tavern",
+        "east": "starter:market",
+        "south": "starter:gate"
+      }
+    },
+    {
+      "id": "starter:tavern",
+      "title": "The Rusty Tankard",
+      "description": "Warm hearthlight and the smell of spiced stew fill the timbered tavern.",
+      "x": 1,
+      "y": 0,
+      "terrain": "wood",
+      "passable": true,
+      "items": ["starter:rusty_key"],
+      "exits": {
+        "south": "starter:square"
+      }
+    },
+    {
+      "id": "starter:market",
+      "title": "Sunlit Market",
+      "description": "Canvas stalls line the narrow lane, stacked with travel rations, rope, and copper lanterns.",
+      "x": 2,
+      "y": 1,
+      "terrain": "cobble",
+      "passable": true,
+      "items": ["starter:iron_sword", "starter:healing_potion"],
+      "exits": {
+        "west": "starter:square"
+      }
+    },
+    {
+      "id": "starter:gate",
+      "title": "South Gate",
+      "description": "Heavy oak gates stand open toward the dirt road leading into the wilds.",
+      "x": 1,
+      "y": 2,
+      "terrain": "dirt",
+      "passable": true,
+      "exits": {
+        "north": "starter:square"
+      }
+    }
+  ]
+}

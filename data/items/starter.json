@@ -1,0 +1,42 @@
+{
+  "starter:lantern": {
+    "template_id": "starter:lantern",
+    "name": "Brass Lantern",
+    "item_type": "tool",
+    "slot": "off_hand",
+    "description": "A dented brass lantern with a steady amber flame.",
+    "properties": {
+      "slot": "off_hand",
+      "light": true
+    }
+  },
+  "starter:rusty_key": {
+    "template_id": "starter:rusty_key",
+    "name": "Rusty Key",
+    "item_type": "key",
+    "description": "An old iron key stamped with an oak leaf.",
+    "properties": {
+      "unlocks_flag": "starter:cellar_unlocked"
+    }
+  },
+  "starter:iron_sword": {
+    "template_id": "starter:iron_sword",
+    "name": "Iron Sword",
+    "item_type": "weapon",
+    "slot": "main_hand",
+    "description": "A plain but balanced iron shortsword.",
+    "properties": {
+      "slot": "main_hand",
+      "damage": "1d6"
+    }
+  },
+  "starter:healing_potion": {
+    "template_id": "starter:healing_potion",
+    "name": "Healing Potion",
+    "item_type": "consumable",
+    "description": "A small glass vial filled with crimson herbal tonic.",
+    "properties": {
+      "heal_hp": 8
+    }
+  }
+}

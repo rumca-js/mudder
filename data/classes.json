@@ -1,0 +1,26 @@
+{
+  "warrior": {
+    "id": "warrior",
+    "name": "Warrior",
+    "description": "Armored frontline fighter.",
+    "base_hp": 24,
+    "base_stamina": 14,
+    "base_mana": 4
+  },
+  "rogue": {
+    "id": "rogue",
+    "name": "Rogue",
+    "description": "Quick, observant, and light on their feet.",
+    "base_hp": 18,
+    "base_stamina": 18,
+    "base_mana": 6
+  },
+  "mage": {
+    "id": "mage",
+    "name": "Mage",
+    "description": "Student of arcane words and wards.",
+    "base_hp": 14,
+    "base_stamina": 10,
+    "base_mana": 20
+  }
+}

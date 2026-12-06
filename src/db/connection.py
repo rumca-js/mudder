@@ -1,0 +1,94 @@
+"""SQLAlchemy SQLite WAL engine, session helpers, and single-writer coordination."""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Callable
+from pathlib import Path
+from typing import TypeVar
+
+from sqlalchemy import Engine, create_engine, event
+from sqlalchemy.orm import Session
+
+from src.db.models import Base
+
+T = TypeVar("T")
+
+
+def create_sqlite_engine(db_path: str | Path) -> Engine:
+    """Create a SQLAlchemy Engine configured for SQLite WAL mode."""
+    raw_path = str(db_path)
+    if raw_path != ":memory:":
+        Path(db_path).parent.mkdir(parents=True, exist_ok=True)
+        url = f"sqlite:///{db_path}"
+    else:
+        url = "sqlite:///:memory:"
+
+    engine = create_engine(
+        url,
+        connect_args={"check_same_thread": False},
+        future=True,
+    )
+
+    @event.listens_for(engine, "connect")
+    def _set_sqlite_pragmas(dbapi_conn, _connection_record) -> None:
+        cursor = dbapi_conn.cursor()
+        cursor.execute("PRAGMA journal_mode = WAL;")
+        cursor.execute("PRAGMA synchronous = NORMAL;")
+        cursor.execute("PRAGMA busy_timeout = 5000;")
+        cursor.execute("PRAGMA foreign_keys = ON;")
+        cursor.close()
+
+    return engine
+
+
+def init_schema(engine: Engine) -> None:
+    """Create all ORM tables if they do not already exist."""
+    Base.metadata.create_all(engine)
+
+
+class Database:
+    """SQLAlchemy database manager with concurrent reads and single-writer serialization."""
+
+    def __init__(self, db_path: str | Path) -> None:
+        self.db_path = Path(db_path)
+        self._write_lock = asyncio.Lock()
+        self._engine: Engine | None = None
+
+    @property
+    def engine(self) -> Engine:
+        """Return the initialized SQLAlchemy Engine."""
+        if self._engine is None:
+            self._engine = create_sqlite_engine(self.db_path)
+        return self._engine
+
+    def initialize(self) -> None:
+        """Create the engine and ensure all schema tables exist."""
+        init_schema(self.engine)
+
+    def close(self) -> None:
+        """Dispose the SQLAlchemy engine and connection pool."""
+        if self._engine is not None:
+            self._engine.dispose()
+            self._engine = None
+
+    async def read(self, fn: Callable[[Session], T]) -> T:
+        """Execute a read-only operation using a SQLAlchemy Session."""
+
+        def _run() -> T:
+            with Session(self.engine) as session:
+                return fn(session)
+
+        return await asyncio.to_thread(_run)
+
+    async def write(self, fn: Callable[[Session], T]) -> T:
+        """Serialize write operations through a single writer lock."""
+        async with self._write_lock:
+            engine = self.engine
+
+            def _run() -> T:
+                with Session(engine) as session:
+                    with session.begin():
+                        return fn(session)
+
+            return await asyncio.to_thread(_run)

@@ -67,5 +67,9 @@ To make it smooth and frustration-free, consider this stack:
 It is a place to store project-wise permanent decisions.
 
 - **Real-time communication:** Use WebSockets for bidirectional, real-time server-to-client updates instead of HTTP polling.
-- **Database:** Use a single SQLite database with WAL mode enabled (`PRAGMA journal_mode=WAL;`) and single-writer coordination, avoiding external database dependencies (like Postgres) to keep setup simple.
+- **WebSocket Framework & Packaging:** Use `FastAPI` + `uvicorn` (native `asyncio` WebSockets) with `pyproject.toml` for dependency and package management.
+- **World Spatial Model:** Hybrid model — named rooms/scenes connected by exits, with optional `(x, y)` grid coordinates for the browser map UI.
+- **Database:** Use a single SQLite database with WAL mode enabled (`PRAGMA journal_mode=WAL;`), SQLAlchemy 2.0 ORM/sessions, and single-writer coordination, avoiding external database dependencies (like Postgres) to keep setup simple.
+- **Static Content vs. Runtime State:** Store static world definitions (levels/worlds, rooms/scenes, item templates, NPC templates) in `data/` configuration files so content is separate from code and easy for future editors to read/write. Store mutable runtime state (characters, spawned item/NPC instances, `world_flags`) in SQLite.
+- **Entity IDs & Scoping:** Separate namespaced `template_id` values in `data/` (e.g., `level1:rusty_key`, `level1:tavern`) from unique runtime instance `id` values in SQLite (`items`, `npcs`), allowing multiple instances of the same template without key collisions. Characters use global IDs and track their current location (`room_id` or `world_id`, `x`, `y`).
 - **Inspiration:** Use `/home/hunter/WorkDir/git/rumca-js.github.io/projects/mud` as a design reference for world structure, data-driven commands/entities, and browser terminal/map UI patterns.

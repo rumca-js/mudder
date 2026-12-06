@@ -1,0 +1,87 @@
+"""Mudder application entrypoint."""
+
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
+
+from src.db import Database, seed_room_items, sync_world
+from src.engine.character import load_classes, load_races
+from src.engine.items import load_item_templates
+from src.engine.loop import GameEngine, GameTickLoop
+from src.engine.world import load_world
+from src.server.api import create_api_router
+from src.server.ws import RoomBroadcaster, create_ws_router
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+STATIC_DIR = BASE_DIR / "static"
+DATA_DIR = BASE_DIR / "data"
+STARTER_WORLD_FILE = DATA_DIR / "worlds" / "starter" / "world.json"
+RACES_FILE = DATA_DIR / "races.json"
+CLASSES_FILE = DATA_DIR / "classes.json"
+ITEMS_DIR = DATA_DIR / "items"
+DEFAULT_DB_PATH = BASE_DIR / "mudder.db"
+
+
+def create_app(
+    world_file: Path = STARTER_WORLD_FILE,
+    races_file: Path = RACES_FILE,
+    classes_file: Path = CLASSES_FILE,
+    items_dir: Path = ITEMS_DIR,
+    db_path: Path = DEFAULT_DB_PATH,
+    tick_interval: float = 1.0,
+) -> FastAPI:
+    """Create and configure the FastAPI application, engine, DB, and tick loop."""
+    world = load_world(world_file)
+    races = load_races(races_file)
+    classes = load_classes(classes_file)
+    item_templates = load_item_templates(items_dir)
+    db = Database(db_path)
+    broadcaster = RoomBroadcaster()
+    engine = GameEngine(
+        world=world,
+        broadcaster=broadcaster,
+        db=db,
+        item_templates=item_templates,
+    )
+    broadcaster.set_room_lookup(
+        lambda pid: engine.players[pid].room_id if pid in engine.players else None
+    )
+    tick_loop = GameTickLoop(tick_interval=tick_interval)
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        db.initialize()
+        await sync_world(db, world)
+        await seed_room_items(db, world, item_templates)
+        tick_loop.start()
+        try:
+            yield
+        finally:
+            await tick_loop.stop()
+            db.close()
+
+    app = FastAPI(title="Mudder", version="0.1.0", lifespan=lifespan)
+    app.state.engine = engine
+    app.state.broadcaster = broadcaster
+    app.state.tick_loop = tick_loop
+    app.state.db = db
+
+    @app.get("/health")
+    async def health() -> dict[str, str]:
+        """Basic health check endpoint."""
+        return {"status": "ok"}
+
+    app.include_router(create_api_router(db, world, races, classes))
+    app.include_router(create_ws_router(engine, broadcaster, db=db, races=races, classes=classes))
+
+    if STATIC_DIR.exists():
+        app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")
+
+    return app
+
+
+app = create_app()

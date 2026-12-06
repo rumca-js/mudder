@@ -1,0 +1,423 @@
+"""Core game engine and async background game tick loop."""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Protocol
+
+from src.engine.items import ItemTemplate
+from src.engine.parser import parse_command
+from src.engine.world import Room, World
+
+if TYPE_CHECKING:
+    from src.db.connection import Database
+
+HELP_TEXT = (
+    "Available commands: look (l), n/s/e/w (north/south/east/west), "
+    "examine <item>, take <item>, drop <item>, inventory (i), equip <item>, use <item>, "
+    "say <msg>, shout <msg>, help"
+)
+
+
+class EventBroadcaster(Protocol):
+    """Protocol for delivering events to players and rooms."""
+
+    async def send_to_player(self, player_id: str, event: dict) -> None: ...
+
+    async def broadcast_to_room(
+        self,
+        room_id: str,
+        event: dict,
+        exclude_player_id: str | None = None,
+    ) -> None: ...
+
+    async def broadcast_to_all(
+        self,
+        event: dict,
+        exclude_player_id: str | None = None,
+    ) -> None: ...
+
+
+@dataclass(slots=True)
+class PlayerSession:
+    """In-memory state for a connected player."""
+
+    player_id: str
+    name: str
+    room_id: str
+
+
+class GameEngine:
+    """Authoritative game engine handling player commands and room state."""
+
+    def __init__(
+        self,
+        world: World,
+        broadcaster: EventBroadcaster,
+        db: Database | None = None,
+        item_templates: dict[str, ItemTemplate] | None = None,
+    ) -> None:
+        self.world = world
+        self.broadcaster = broadcaster
+        self.db = db
+        self.item_templates = item_templates or {}
+        self.players: dict[str, PlayerSession] = {}
+
+    def players_in_room(
+        self, room_id: str, exclude_player_id: str | None = None
+    ) -> list[PlayerSession]:
+        """Return all active players currently in a room."""
+        return [
+            p
+            for p in self.players.values()
+            if p.room_id == room_id and p.player_id != exclude_player_id
+        ]
+
+    async def add_player(
+        self,
+        player_id: str,
+        name: str,
+        room_id: str | None = None,
+        character: dict | None = None,
+    ) -> PlayerSession:
+        """Spawn a player in their saved or starting room and send initial state."""
+        target_room_id = (
+            room_id
+            if room_id and self.world.get_room(room_id) is not None
+            else self.world.start_room_id
+        )
+        session = PlayerSession(
+            player_id=player_id,
+            name=name,
+            room_id=target_room_id,
+        )
+        self.players[player_id] = session
+
+        await self.broadcaster.broadcast_to_room(
+            session.room_id,
+            {"type": "system", "text": f"{name} arrives."},
+            exclude_player_id=player_id,
+        )
+        if character is not None:
+            await self.broadcaster.send_to_player(
+                player_id, {"type": "character", "character": character}
+            )
+        await self._send_room_view(session)
+        return session
+
+    async def remove_player(self, player_id: str) -> None:
+        """Remove a disconnected player and notify their room."""
+        session = self.players.pop(player_id, None)
+        if session is None:
+            return
+        await self.broadcaster.broadcast_to_room(
+            session.room_id,
+            {"type": "system", "text": f"{session.name} vanishes into the mist."},
+        )
+
+    async def handle_command(self, player_id: str, raw_input: str) -> None:
+        """Parse and execute a player command."""
+        session = self.players.get(player_id)
+        if session is None:
+            return
+
+        cmd = parse_command(raw_input)
+
+        if cmd.verb == "empty":
+            return
+
+        if cmd.verb == "look":
+            await self._send_room_view(session)
+            return
+
+        if cmd.verb == "help":
+            await self.broadcaster.send_to_player(
+                player_id, {"type": "info", "text": HELP_TEXT}
+            )
+            return
+
+        if cmd.verb == "move" and cmd.target:
+            await self._handle_move(session, cmd.target)
+            return
+
+        if cmd.verb == "say":
+            if not cmd.target:
+                await self.broadcaster.send_to_player(
+                    player_id, {"type": "error", "text": "Say what?"}
+                )
+                return
+            await self.broadcaster.broadcast_to_room(
+                session.room_id,
+                {"type": "say", "sender": session.name, "text": f"{session.name} says: {cmd.target}"},
+            )
+            return
+
+        if cmd.verb == "shout":
+            if not cmd.target:
+                await self.broadcaster.send_to_player(
+                    player_id, {"type": "error", "text": "Shout what?"}
+                )
+                return
+            await self.broadcaster.broadcast_to_all(
+                {"type": "shout", "sender": session.name, "text": f"{session.name} shouts: {cmd.target}"}
+            )
+            return
+
+        if cmd.verb in {"inventory", "examine", "take", "drop", "equip", "use"}:
+            await self._handle_item_command(session, cmd.verb, cmd.target)
+            return
+
+        await self.broadcaster.send_to_player(
+            player_id,
+            {"type": "error", "text": f"Unknown command: '{cmd.raw}'. Type 'help' for commands."},
+        )
+
+    async def _handle_move(self, session: PlayerSession, direction: str) -> None:
+        current_room = self.world.get_room(session.room_id)
+        if current_room is None:
+            return
+
+        next_room_id = current_room.exits.get(direction)
+        if not next_room_id:
+            await self.broadcaster.send_to_player(
+                session.player_id,
+                {"type": "error", "text": f"You cannot go {direction} from here."},
+            )
+            return
+
+        next_room = self.world.get_room(next_room_id)
+        if next_room is None or not next_room.passable:
+            await self.broadcaster.send_to_player(
+                session.player_id,
+                {"type": "error", "text": "That way is blocked."},
+            )
+            return
+
+        old_room_id = session.room_id
+        session.room_id = next_room.id
+
+        if self.db is not None:
+            from src.db.characters import update_character_location
+
+            await update_character_location(
+                self.db,
+                session.player_id,
+                room_id=next_room.id,
+                world_id=next_room.world_id,
+                x=next_room.x,
+                y=next_room.y,
+            )
+
+        await self.broadcaster.broadcast_to_room(
+            old_room_id,
+            {"type": "system", "text": f"{session.name} leaves to the {direction}."},
+            exclude_player_id=session.player_id,
+        )
+        await self.broadcaster.broadcast_to_room(
+            next_room.id,
+            {"type": "system", "text": f"{session.name} arrives."},
+            exclude_player_id=session.player_id,
+        )
+        await self._send_room_view(session)
+
+    async def _handle_item_command(
+        self, session: PlayerSession, verb: str, target: str | None
+    ) -> None:
+        if self.db is None:
+            await self.broadcaster.send_to_player(
+                session.player_id,
+                {"type": "error", "text": "Persistence is not enabled for items."},
+            )
+            return
+
+        from src.db.items import (
+            drop_item,
+            equip_item,
+            list_character_items,
+            list_room_items,
+            take_item,
+            use_item,
+        )
+
+        if verb == "inventory":
+            items = await list_character_items(self.db, session.player_id)
+            if not items:
+                text = "Your inventory is empty."
+            else:
+                parts = [
+                    f"{it.name} [equipped: {it.equipped_slot}]" if it.equipped_slot else it.name
+                    for it in items
+                ]
+                text = "Inventory: " + ", ".join(parts)
+            await self.broadcaster.send_to_player(
+                session.player_id, {"type": "info", "text": text}
+            )
+            return
+
+        if not target:
+            await self.broadcaster.send_to_player(
+                session.player_id, {"type": "error", "text": f"{verb.capitalize()} what?"}
+            )
+            return
+
+        if verb == "examine":
+            inv = await list_character_items(self.db, session.player_id)
+            room_items = await list_room_items(self.db, session.room_id)
+            q = target.strip().lower()
+            match = next(
+                (it for it in [*inv, *room_items] if q in it.name.lower() or q == it.template_id.lower()),
+                None,
+            )
+            if match is None:
+                await self.broadcaster.send_to_player(
+                    session.player_id, {"type": "error", "text": f"You see no '{target}' here."}
+                )
+                return
+            tpl = self.item_templates.get(match.template_id)
+            desc = tpl.description if tpl else f"{match.name} ({match.item_type})."
+            await self.broadcaster.send_to_player(
+                session.player_id, {"type": "info", "text": f"{match.name}: {desc}"}
+            )
+            return
+
+        if verb == "take":
+            taken = await take_item(self.db, session.player_id, session.room_id, target)
+            if taken is None:
+                await self.broadcaster.send_to_player(
+                    session.player_id, {"type": "error", "text": f"There is no '{target}' here."}
+                )
+                return
+            await self.broadcaster.send_to_player(
+                session.player_id, {"type": "info", "text": f"You pick up {taken.name}."}
+            )
+            await self.broadcaster.broadcast_to_room(
+                session.room_id,
+                {"type": "system", "text": f"{session.name} picks up {taken.name}."},
+                exclude_player_id=session.player_id,
+            )
+            await self._send_room_view(session)
+            return
+
+        if verb == "drop":
+            dropped = await drop_item(self.db, session.player_id, session.room_id, target)
+            if dropped is None:
+                await self.broadcaster.send_to_player(
+                    session.player_id, {"type": "error", "text": f"You don't have '{target}'."}
+                )
+                return
+            await self.broadcaster.send_to_player(
+                session.player_id, {"type": "info", "text": f"You drop {dropped.name}."}
+            )
+            await self.broadcaster.broadcast_to_room(
+                session.room_id,
+                {"type": "system", "text": f"{session.name} drops {dropped.name}."},
+                exclude_player_id=session.player_id,
+            )
+            await self._send_room_view(session)
+            return
+
+        if verb == "equip":
+            equipped, err = await equip_item(self.db, session.player_id, target)
+            if err is not None or equipped is None:
+                await self.broadcaster.send_to_player(
+                    session.player_id, {"type": "error", "text": err or "Cannot equip."}
+                )
+                return
+            await self.broadcaster.send_to_player(
+                session.player_id,
+                {"type": "info", "text": f"You equip {equipped.name} ({equipped.equipped_slot})."},
+            )
+            return
+
+        if verb == "use":
+            msg, updated_char = await use_item(self.db, session.player_id, target)
+            await self.broadcaster.send_to_player(
+                session.player_id, {"type": "info", "text": msg}
+            )
+            if updated_char is not None:
+                await self.broadcaster.send_to_player(
+                    session.player_id,
+                    {"type": "character", "character": updated_char.to_dict()},
+                )
+
+    async def _send_room_view(self, session: PlayerSession) -> None:
+        room: Room | None = self.world.get_room(session.room_id)
+        if room is None:
+            return
+
+        others = [p.name for p in self.players_in_room(room.id, exclude_player_id=session.player_id)]
+        exits = sorted(room.exits.keys())
+        items: list[str] = []
+        if self.db is not None:
+            from src.db.items import list_room_items
+
+            items = [it.name for it in await list_room_items(self.db, room.id)]
+
+        await self.broadcaster.send_to_player(
+            session.player_id,
+            {
+                "type": "room",
+                "room_id": room.id,
+                "title": room.title,
+                "description": room.description,
+                "exits": exits,
+                "players": others,
+                "items": items,
+                "x": room.x,
+                "y": room.y,
+            },
+        )
+
+
+class GameTickLoop:
+    """Background asyncio tick loop for periodic world updates."""
+
+    def __init__(
+        self,
+        tick_interval: float = 1.0,
+        on_tick: Callable[[int], Awaitable[None]] | None = None,
+    ) -> None:
+        self.tick_interval = tick_interval
+        self.on_tick = on_tick
+        self.tick_count = 0
+        self._task: asyncio.Task[None] | None = None
+        self._running = False
+
+    @property
+    def running(self) -> bool:
+        """Whether the tick loop is currently active."""
+        return self._running
+
+    def start(self) -> None:
+        """Start the background tick loop task if not already running."""
+        if self._running:
+            return
+        self._running = True
+        self._task = asyncio.create_task(self._run(), name="mudder-tick-loop")
+
+    async def stop(self) -> None:
+        """Stop the background tick loop and wait for clean cancellation."""
+        self._running = False
+        if self._task is not None:
+            self._task.cancel()
+            try:
+                await self._task
+            except asyncio.CancelledError:
+                pass
+            self._task = None
+
+    async def tick_once(self) -> int:
+        """Advance the simulation by one tick."""
+        self.tick_count += 1
+        if self.on_tick is not None:
+            await self.on_tick(self.tick_count)
+        return self.tick_count
+
+    async def _run(self) -> None:
+        while self._running:
+            await asyncio.sleep(self.tick_interval)
+            if not self._running:
+                break
+            await self.tick_once()
