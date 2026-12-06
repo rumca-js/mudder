@@ -32,3 +32,37 @@ Core Design Principles
    - Enhancing combat mechanics with status effects and turn/tick-based cooldowns.
 
    - Adding a web-based client viewer for easier browser accessibility.
+
+
+# The 3 Main Challenges to Address
+1. HTTP vs. Real-Time Updates (The Biggest Hurdle)
+
+In a traditional MUD, when Player A hits a monster or speaks in a room, Player B needs to see that event immediately without having to press a button or refresh their screen.
+
+    The HTTP Problem: Standard HTTP is request-response (client asks, server answers). If you use pure REST APIs, the client has to constantly "poll" the server every second ("Anything new? Anything new?"), which creates lag and unnecessary traffic.
+
+    The Solution: Use WebSockets (via Flask-SocketIO). WebSockets allow the server to instantly push messages to all connected clients the moment an event happens.
+
+2. SQLite Concurrency & The Main Loop
+
+SQLite is lightweight and great for saving game data, but it has limitations when multiple threads try to write to it at the same time.
+
+    The Conflict: If Flask is handling incoming requests in multiple threads, and your "main loop" is reading/writing to SQLite simultaneously, you will frequently run into sqlite3.OperationalError: database is locked errors.
+
+    The Solution: Keep your active game state in memory (e.g., a Python dictionary or custom classes representing rooms, players, and items) inside your main loop, and use SQLite purely for saving/loading the game state (persistence), or enable SQLite's WAL (Write-Ahead Logging) mode if you do choose to query it live.
+
+3. Running a "Main Loop" in Flask
+
+Flask is designed to respond to web requests, meaning it doesn't naturally have a continuous background "tick" or game loop.
+
+    The Solution: You can run your game loop in a separate background Python thread using threading.Thread right when the Flask app boots up, or use a tool like Flask-SocketIO which manages background tasks cleanly.
+
+Recommended Tweaks to Your Stack
+
+To make it smooth and frustration-free, consider this slightly upgraded stack:
+
+    Backend: Flask + Flask-SocketIO (replaces pure REST with real-time two-way communication).
+
+    State Management: In-memory Python objects for active gameplay (fast, no DB locks), with a SQLite database used to save character stats and world state when quitting or periodically.
+
+    Frontend: A simple HTML/JS page in the browser featuring a terminal-style text box and an auto-scrolling event log.
