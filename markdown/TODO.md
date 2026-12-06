@@ -3,6 +3,7 @@
 
 # TODO
  - start game leads into character creators. something like D&D. strength, dexterity, etc. name class,
+ - [ ] Enhance combat mechanics with status effects, tick-based cooldowns, and player death/respawn handling.
 
 # DONE
 

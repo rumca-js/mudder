@@ -112,6 +112,14 @@ body {
   color: var(--muted);
 }
 
+.hud-hp--high {
+  color: #34d399;
+}
+
+.hud-hp--low {
+  color: var(--error);
+}
+
 .screen-card {
   padding: 18px;
   display: flex;

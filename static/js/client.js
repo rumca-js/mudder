@@ -2,6 +2,8 @@ const statusEl = document.getElementById("conn-status");
 const charHudEl = document.getElementById("char-hud");
 const hudNameEl = document.getElementById("hud-name");
 const hudStatsEl = document.getElementById("hud-stats");
+const hudHpEl = document.getElementById("hud-hp");
+const hudRestEl = document.getElementById("hud-rest");
 const btnOptions = document.getElementById("btn-options");
 const btnDisconnect = document.getElementById("btn-disconnect");
 
@@ -125,7 +127,11 @@ function appendLog(text, kind = "info") {
 
 function updateCharacterHud(char) {
   hudNameEl.textContent = `${char.name} (${char.race} ${char.class}, Lv ${char.level})`;
-  hudStatsEl.textContent = `HP ${char.hp}/${char.max_hp} | STA ${char.stamina} | MANA ${char.mana} | XP ${char.xp}`;
+  const hpRatio = char.max_hp > 0 ? char.hp / char.max_hp : 0;
+  hudHpEl.textContent = `HP ${char.hp}/${char.max_hp}`;
+  hudHpEl.classList.toggle("hud-hp--high", hpRatio > 0.9);
+  hudHpEl.classList.toggle("hud-hp--low", hpRatio < 0.1);
+  hudRestEl.textContent = ` | STA ${char.stamina} | MANA ${char.mana} | XP ${char.xp}`;
 }
 
 const TERRAIN_GLYPHS = {
