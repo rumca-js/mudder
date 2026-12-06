@@ -16,6 +16,9 @@ This project is a modern, lightweight, and extensible text-based adventure engin
 - **Extensible Command Parser:**
   A robust natural language/command parser that translates raw player strings (e.g., `look north`, `get sword`, `say hello`) into discrete game actions with helpful error handling and feedback loops.
 
+- **Extendable**
+It should be easy to replace data (like change project from fantasy to cyberpunk, or horror themed game). everything should be modular, and data should be kept separately from code (if possible).
+
 # Architecture Overview
 
 - **Core Engine:** Manages the game loop, tick rates, global state, and entity component systems.
