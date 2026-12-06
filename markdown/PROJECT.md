@@ -1,68 +1,68 @@
-Introduction
+# Introduction
 
 This project is a modern, lightweight, and extensible text-based adventure engine (MUD — Multi-User Dungeon) designed for clean architecture, fast network communication, and an immersive text-driven gaming experience. It brings classic text-based roleplaying mechanics into a clean, modern codebase that is easy to host, modify, and extend.
-Core Design Principles
 
- - Simplicity and Modularity:
-    The architecture decouples the game engine core (rules, world state, entity management) from the networking layer (client connections, protocol handlers). This makes it easy to write unit tests or swap out transport layers without breaking game logic.
+# Core Design Principles
 
- - Data-Driven World Design:
-    Rooms, items, non-player characters (NPCs), and commands are defined using structured configuration files or clean code abstractions rather than hardcoded scripts. This allows world builders to design maps and expand gameplay content quickly.
+- **Simplicity and Modularity:**
+  The architecture decouples the game engine core (rules, world state, entity management) from the networking layer (client connections, protocol handlers). This makes it easy to write unit tests or swap out transport layers without breaking game logic.
 
- - Responsive Concurrency:
-    Built to handle multiple concurrent players smoothly, ensuring real-time text broadcasting (such as player movements, chat messages, and combat updates) happens instantly without lag or race conditions.
+- **Data-Driven World Design:**
+  Rooms, items, non-player characters (NPCs), and commands are defined using structured configuration files or clean code abstractions rather than hardcoded scripts. This allows world builders to design maps and expand gameplay content quickly.
 
- - Extensible Command Parser:
-    A robust natural language/command parser that translates raw player strings (e.g., look north, get sword, say hello) into discrete game actions with helpful error handling and feedback loops.
+- **Responsive Concurrency:**
+  Built to handle multiple concurrent players smoothly, ensuring real-time text broadcasting (such as player movements, chat messages, and combat updates) happens instantly without lag or race conditions.
+
+- **Extensible Command Parser:**
+  A robust natural language/command parser that translates raw player strings (e.g., `look north`, `get sword`, `say hello`) into discrete game actions with helpful error handling and feedback loops.
 
 # Architecture Overview
 
-    - Core Engine: Manages the game loop, tick rates, global state, and entity component systems.
-
-    - World State Management: Keeps track of connected players, room layouts, item inventories, and mob behaviors.
-
-    - Network / Transport Layer: Listens for incoming socket connections, handles authentication, and manages session state safely.
-
-    - Scripting / Logic Hooks: Allows custom event triggers (e.g., entering a specific room triggers a trap or a special dialogue).
+- **Core Engine:** Manages the game loop, tick rates, global state, and entity component systems.
+- **World State Management:** Keeps track of connected players, room layouts, item inventories, and mob behaviors.
+- **Network / Transport Layer:** Listens for incoming socket connections, handles authentication, and manages session state safely.
+- **Scripting / Logic Hooks:** Allows custom event triggers (e.g., entering a specific room triggers a trap or a special dialogue).
 
 # Future Roadmap
 
-   - Implementing persistent character storage (database integration).
-
-   - Enhancing combat mechanics with status effects and turn/tick-based cooldowns.
-
-   - Adding a web-based client viewer for easier browser accessibility.
-
+- Implementing persistent character storage (database integration).
+- Enhancing combat mechanics with status effects and turn/tick-based cooldowns.
+- Adding a web-based client viewer for easier browser accessibility.
 
 # The 3 Main Challenges to Address
-1. HTTP vs. Real-Time Updates (The Biggest Hurdle)
+
+## 1. HTTP vs. Real-Time Updates (The Biggest Hurdle)
 
 In a traditional MUD, when Player A hits a monster or speaks in a room, Player B needs to see that event immediately without having to press a button or refresh their screen.
 
-    The HTTP Problem: Standard HTTP is request-response (client asks, server answers). If you use pure REST APIs, the client has to constantly "poll" the server every second ("Anything new? Anything new?"), which creates lag and unnecessary traffic.
+- **The HTTP Problem:** Standard HTTP is request-response (client asks, server answers). If you use pure REST APIs, the client has to constantly "poll" the server every second ("Anything new? Anything new?"), which creates lag and unnecessary traffic.
+- **The Solution:** Use WebSockets (via Flask-SocketIO). WebSockets allow the server to instantly push messages to all connected clients the moment an event happens.
 
-    The Solution: Use WebSockets (via Flask-SocketIO). WebSockets allow the server to instantly push messages to all connected clients the moment an event happens.
-
-2. SQLite Concurrency & The Main Loop
+## 2. SQLite Concurrency & The Main Loop
 
 SQLite is lightweight and great for saving game data, but it has limitations when multiple threads try to write to it at the same time.
 
-    The Conflict: If Flask is handling incoming requests in multiple threads, and your "main loop" is reading/writing to SQLite simultaneously, you will frequently run into sqlite3.OperationalError: database is locked errors.
+- **The Conflict:** If Flask is handling incoming requests in multiple threads, and your "main loop" is reading/writing to SQLite simultaneously, you will frequently run into `sqlite3.OperationalError: database is locked` errors.
+- **The Solution:** Keep your active game state in memory (e.g., a Python dictionary or custom classes representing rooms, players, and items) inside your main loop, and use SQLite purely for saving/loading the game state (persistence), or enable SQLite's WAL (Write-Ahead Logging) mode if you do choose to query it live.
 
-    The Solution: Keep your active game state in memory (e.g., a Python dictionary or custom classes representing rooms, players, and items) inside your main loop, and use SQLite purely for saving/loading the game state (persistence), or enable SQLite's WAL (Write-Ahead Logging) mode if you do choose to query it live.
-
-3. Running a "Main Loop" in Flask
+## 3. Running a "Main Loop" in Flask
 
 Flask is designed to respond to web requests, meaning it doesn't naturally have a continuous background "tick" or game loop.
 
-    The Solution: You can run your game loop in a separate background Python thread using threading.Thread right when the Flask app boots up, or use a tool like Flask-SocketIO which manages background tasks cleanly.
+- **The Solution:** You can run your game loop in a separate background Python thread using `threading.Thread` right when the Flask app boots up, or use a tool like Flask-SocketIO which manages background tasks cleanly.
 
-Recommended Tweaks to Your Stack
+# Recommended Tweaks to Your Stack
 
-To make it smooth and frustration-free, consider this slightly upgraded stack:
+To make it smooth and frustration-free, consider this stack:
 
-    Backend: Flask + Flask-SocketIO (replaces pure REST with real-time two-way communication).
+- **Backend:** Python with WebSockets (`FastAPI` with native `asyncio` WebSockets, or `Flask` + `Flask-SocketIO`).
+- **State Management:** Single SQLite database in WAL mode (`PRAGMA journal_mode=WAL;`, `PRAGMA busy_timeout=5000;`) using a single-writer pattern (either a single-threaded `asyncio` loop or a dedicated writer queue) to prevent write-lock contention without requiring external database servers.
+- **Frontend:** A simple HTML/JS page in the browser featuring a terminal-style text box and an auto-scrolling event log.
 
-    State Management: In-memory Python objects for active gameplay (fast, no DB locks), with a SQLite database used to save character stats and world state when quitting or periodically.
+# Decisions
 
-    Frontend: A simple HTML/JS page in the browser featuring a terminal-style text box and an auto-scrolling event log.
+It is a place to store project-wise permanent decisions.
+
+- **Real-time communication:** Use WebSockets for bidirectional, real-time server-to-client updates instead of HTTP polling.
+- **Database:** Use a single SQLite database with WAL mode enabled (`PRAGMA journal_mode=WAL;`) and single-writer coordination, avoiding external database dependencies (like Postgres) to keep setup simple.
+- **Inspiration:** Use `/home/hunter/WorkDir/git/rumca-js.github.io/projects/mud` as a design reference for world structure, data-driven commands/entities, and browser terminal/map UI patterns.
