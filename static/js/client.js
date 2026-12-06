@@ -128,55 +128,75 @@ function updateCharacterHud(char) {
   hudStatsEl.textContent = `HP ${char.hp}/${char.max_hp} | STA ${char.stamina} | MANA ${char.mana} | XP ${char.xp}`;
 }
 
-function getRoomSymbol(room, mode) {
-  if (mode === "glyph") {
-    if (room.terrain === "wood") return "🍺";
-    if (room.terrain === "dirt") return "⛩️";
-    if (room.title && room.title.toLowerCase().includes("market")) return "⚖️";
-    return "⛲";
-  }
-  if (room.terrain === "wood") return "+";
-  if (room.terrain === "dirt") return "v";
-  return "#";
-}
+const TERRAIN_GLYPHS = {
+  grass: "·",
+  floor: "▫",
+  road: "═",
+  wall: "🧱",
+  water: "🌊",
+  tree: "🌲",
+  door: "🚪",
+  chair: "🪑",
+  wardrobe: "🗄",
+  portal: "🌀",
+};
+
+const VIEWPORT_W = 11;
+const VIEWPORT_H = 9;
 
 function renderMap(mapState) {
   const mode = optMapModeSelect.value || "ascii";
   mapModeLabelEl.textContent = mode;
   mapPanelEl.classList.toggle("hidden", mode === "none");
-  if (mode === "none" || !mapState || !mapState.rooms || !mapState.rooms.length) {
+  if (mode === "none" || !mapState || !mapState.tiles || !mapState.tiles.length) {
     mapGridEl.innerHTML = "";
     return;
   }
 
-  const rooms = mapState.rooms;
-  const minX = Math.min(...rooms.map((r) => r.x));
-  const maxX = Math.max(...rooms.map((r) => r.x));
-  const minY = Math.min(...rooms.map((r) => r.y));
-  const maxY = Math.max(...rooms.map((r) => r.y));
-  const cols = maxX - minX + 1;
+  const px = mapState.player_x ?? 0;
+  const py = mapState.player_y ?? 0;
+  const halfW = Math.floor(VIEWPORT_W / 2);
+  const halfH = Math.floor(VIEWPORT_H / 2);
+  const startX = px - halfW;
+  const startY = py - halfH;
 
-  const byCoord = new Map(rooms.map((r) => [`${r.x},${r.y}`, r]));
-  mapGridEl.style.gridTemplateColumns = `repeat(${cols}, 24px)`;
+  const byCoord = new Map(mapState.tiles.map((t) => [`${t.x},${t.y}`, t]));
+  mapGridEl.style.gridTemplateColumns = `repeat(${VIEWPORT_W}, 20px)`;
   mapGridEl.innerHTML = "";
 
-  for (let y = minY; y <= maxY; y++) {
-    for (let x = minX; x <= maxX; x++) {
+  for (let dy = 0; dy < VIEWPORT_H; dy++) {
+    const y = startY + dy;
+    for (let dx = 0; dx < VIEWPORT_W; dx++) {
+      const x = startX + dx;
       const cell = document.createElement("div");
-      const room = byCoord.get(`${x},${y}`);
-      const isPlayer = x === mapState.player_x && y === mapState.player_y;
+      const tile = byCoord.get(`${x},${y}`);
 
+      if (!tile) {
+        cell.className = "map-cell map-cell--void";
+        cell.textContent = " ";
+        cell.title = `Outside world (${x}, ${y})`;
+        mapGridEl.appendChild(cell);
+        continue;
+      }
+
+      const isPlayer = x === px && y === py;
       if (isPlayer) {
         cell.className = "map-cell map-cell--player";
-        cell.textContent = mode === "glyph" ? "🧑" : "@";
-        cell.title = room ? `${room.title} (You)` : "You";
-      } else if (room) {
-        cell.className = "map-cell map-cell--room";
-        cell.textContent = getRoomSymbol(room, mode);
-        cell.title = room.title;
+        cell.textContent = mode === "glyph" ? "🧙" : "@";
+        cell.title = `You (${x}, ${y})`;
+      } else if (tile.npc) {
+        const aggrCls = tile.npc_aggr === "hostile" ? "map-cell--hostile" : "map-cell--friendly";
+        cell.className = `map-cell ${aggrCls}`;
+        cell.textContent = mode === "glyph" ? (tile.npc_aggr === "hostile" ? "👺" : "🧑") : "N";
+        cell.title = `${tile.npc} (${x}, ${y})`;
+      } else if (tile.has_item) {
+        cell.className = "map-cell map-cell--item";
+        cell.textContent = mode === "glyph" ? "✨" : "*";
+        cell.title = `Item(s) (${x}, ${y})`;
       } else {
-        cell.className = "map-cell";
-        cell.textContent = "·";
+        cell.className = `map-cell map-cell--${tile.terrain}`;
+        cell.textContent = mode === "glyph" ? (TERRAIN_GLYPHS[tile.terrain] || "·") : tile.symbol;
+        cell.title = `${tile.terrain} (${x}, ${y})`;
       }
       mapGridEl.appendChild(cell);
     }

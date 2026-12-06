@@ -98,16 +98,17 @@ class ItemsAndFlagsTests(unittest.TestCase):
                     await engine.handle_command(char.id, "equip lantern")
                     self.assertTrue(any("off_hand" in e.get("text", "") for e in inbox))
 
-                    # Move north to tavern, take key, use key -> sets world_flag
-                    await engine.handle_command(char.id, "n")
+                    # Move to tavern (w, w, n, n, n, n), take key, use key -> sets world_flag
+                    for step in ("w", "w", "n", "n", "n", "n"):
+                        await engine.handle_command(char.id, step)
                     await engine.handle_command(char.id, "take key")
                     await engine.handle_command(char.id, "use key")
                     flag = await get_world_flag(db, "starter:cellar_unlocked")
                     self.assertTrue(flag)
 
-                    # Move south -> east to market, take & use healing potion
-                    await engine.handle_command(char.id, "s")
-                    await engine.handle_command(char.id, "e")
+                    # Move back to square (s*4, e*2) then east*3 to market, take & use healing potion
+                    for step in ("s", "s", "s", "s", "e", "e", "e", "e", "e"):
+                        await engine.handle_command(char.id, step)
                     await engine.handle_command(char.id, "take potion")
                     inbox.clear()
                     await engine.handle_command(char.id, "use potion")

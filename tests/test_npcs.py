@@ -96,9 +96,9 @@ class NpcAndTickTests(unittest.TestCase):
                     self.assertTrue(await get_world_flag(db, "starter:heard_gate_rumor"))
                     self.assertEqual(inbox[0]["type"], "dialog")
 
-                    # Move to gate (south -> south) where Goblin Scout is hostile
-                    await engine.handle_command(char.id, "s")
-                    await engine.handle_command(char.id, "s")
+                    # Move from tavern (3,2) to gate (5,9): s*4, e*2, s*3
+                    for step in ("s", "s", "s", "s", "e", "e", "s", "s", "s"):
+                        await engine.handle_command(char.id, step)
                     self.assertEqual(engine.players[char.id].room_id, "starter:gate")
 
                     # Tick triggers hostile goblin attack (-2 HP -> 22/24)

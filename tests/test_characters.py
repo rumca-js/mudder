@@ -107,18 +107,21 @@ class CharacterPersistenceTests(unittest.TestCase):
                 )
                 self.assertEqual(dup_res.status_code, 409)
 
-                # First session: move north to tavern
+                # First session: move south 3 tiles to starter:gate (5, 9)
                 with client.websocket_connect(f"/ws?character_id={char['id']}") as ws:
                     self.assertEqual(ws.receive_json()["type"], "character")
                     room_ev = ws.receive_json()
                     self.assertEqual(room_ev["room_id"], "starter:square")
 
-                    ws.send_json({"command": "n"})
-                    moved_ev = ws.receive_json()
-                    self.assertEqual(moved_ev["room_id"], "starter:tavern")
+                    for _ in range(3):
+                        ws.send_json({"command": "s"})
+                        moved_ev = ws.receive_json()
+                    self.assertEqual(moved_ev["room_id"], "starter:gate")
+                    self.assertEqual((moved_ev["x"], moved_ev["y"]), (5, 9))
 
-                # Second session: resumes in tavern
+                # Second session: resumes at starter:gate (5, 9)
                 with client.websocket_connect(f"/ws?character_id={char['id']}") as ws:
                     self.assertEqual(ws.receive_json()["type"], "character")
                     resumed_ev = ws.receive_json()
-                    self.assertEqual(resumed_ev["room_id"], "starter:tavern")
+                    self.assertEqual(resumed_ev["room_id"], "starter:gate")
+                    self.assertEqual((resumed_ev["x"], resumed_ev["y"]), (5, 9))

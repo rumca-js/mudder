@@ -23,6 +23,6 @@ Inspired by `/home/hunter/WorkDir/git/rumca-js.github.io/projects/mud/markdown/U
 
 - **Top HUD:** Connection status badge, character name/race/class/level, `HP`, `Stamina`, `Mana`, `XP`, **Options** button, and **Disconnect** button.
 - **Location Banner (`#location-banner`):** Current room title, `(x, y)` coordinates, description, exits, ground items, NPCs, and nearby players.
-- **Map Panel (`#map-panel`):** 2D `(x, y)` viewport centered on the world's mapped rooms, rendering in `ascii` (`@`, `#`, `+`, `v`) or `glyph` (`🧑`, `⛲`, `🍺`, `⚖️`, `⛩️`) mode.
+- **Map Panel (`#map-panel`):** Centered `11x9` 2D tile-grid viewport over the `16x12` world map (with out-of-bounds tiles rendered black), supporting `ascii` (`@` player, `*` item, `N` NPC, `#`, `,`, `=`, `.`, `~`, `T`, `+`, `h`, `W`, `>`) and `glyph` modes.
 - **Event Log (`#event-log`):** Auto-scrolling narrative output for room descriptions, dialogs (`choose <n>`), `say`/`shout`, combat, and system messages.
 - **Quick Bar & Command Input (`#command-form`):** Quick action buttons (`Look`, `Stats`, `Inventory`, `Help`) and terminal prompt with command history (`ArrowUp` / `ArrowDown`).

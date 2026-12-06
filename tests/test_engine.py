@@ -51,7 +51,9 @@ class EngineAndBroadcastTests(unittest.TestCase):
         self.assertIsNotNone(square)
         assert square is not None
         self.assertEqual(square.exits["north"], "starter:tavern")
-        self.assertEqual((square.x, square.y), (1, 1))
+        self.assertEqual((square.x, square.y), (5, 6))
+        self.assertEqual((world.width, world.height), (16, 12))
+        self.assertEqual(len(world.tiles), 16 * 12)
 
     def test_room_scoped_say_and_world_shout(self) -> None:
         async def _run() -> None:
@@ -84,11 +86,13 @@ class EngineAndBroadcastTests(unittest.TestCase):
             self.assertEqual(len(inbox["p2"]), 1)
             self.assertEqual(inbox["p2"][0]["text"], "Alice says: Hi Bob")
 
-            # Move Bob north to starter:tavern
+            # Move Bob to starter:tavern: w, w, n, n, n, n
             inbox["p1"].clear()
             inbox["p2"].clear()
-            await engine.handle_command("p2", "n")
+            for step in ("w", "w", "n", "n", "n", "n"):
+                await engine.handle_command("p2", step)
             self.assertEqual(engine.players["p2"].room_id, "starter:tavern")
+            self.assertEqual((engine.players["p2"].x, engine.players["p2"].y), (3, 2))
             self.assertTrue(any("leaves to the north" in e["text"] for e in inbox["p1"]))
             self.assertEqual(inbox["p2"][-1]["room_id"], "starter:tavern")
 

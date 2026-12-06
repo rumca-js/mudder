@@ -132,17 +132,26 @@ def create_ws_router(
             player_id = record.id
             name = record.name
             room_id = record.room_id
+            coord_x = record.x
+            coord_y = record.y
             character_dict = record.to_dict()
         else:
             player_id = str(uuid.uuid4())
             name = requested_name or f"Adventurer-{player_id[:4]}"
+            coord_x = None
+            coord_y = None
 
         async def _send(payload: dict) -> None:
             await websocket.send_json(payload)
 
         broadcaster.register(player_id, _send)
         await engine.add_player(
-            player_id, name, room_id=room_id, character=character_dict
+            player_id,
+            name,
+            room_id=room_id,
+            character=character_dict,
+            x=coord_x,
+            y=coord_y,
         )
 
         try:

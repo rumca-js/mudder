@@ -41,6 +41,14 @@ class EventBroadcaster(Protocol):
     ) -> None: ...
 
 
+DIRECTION_DELTAS: dict[str, tuple[int, int]] = {
+    "north": (0, -1),
+    "south": (0, 1),
+    "east": (1, 0),
+    "west": (-1, 0),
+}
+
+
 @dataclass(slots=True)
 class PlayerSession:
     """In-memory state for a connected player."""
@@ -48,6 +56,8 @@ class PlayerSession:
     player_id: str
     name: str
     room_id: str
+    x: int | None = None
+    y: int | None = None
     active_dialog: tuple[str, str, str] | None = None  # (npc_name, dialog_id, node_id)
 
 
@@ -87,6 +97,8 @@ class GameEngine:
         name: str,
         room_id: str | None = None,
         character: dict | None = None,
+        x: int | None = None,
+        y: int | None = None,
     ) -> PlayerSession:
         """Spawn a player in their saved or starting room and send initial state."""
         target_room_id = (
@@ -94,10 +106,16 @@ class GameEngine:
             if room_id and self.world.get_room(room_id) is not None
             else self.world.start_room_id
         )
+        room = self.world.get_room(target_room_id)
+        start_x = x if x is not None else (room.x if room else None)
+        start_y = y if y is not None else (room.y if room else None)
+
         session = PlayerSession(
             player_id=player_id,
             name=name,
             room_id=target_room_id,
+            x=start_x,
+            y=start_y,
         )
         self.players[player_id] = session
 
@@ -189,6 +207,57 @@ class GameEngine:
         )
 
     async def _handle_move(self, session: PlayerSession, direction: str) -> None:
+        if self.world.tiles and session.x is not None and session.y is not None:
+            dx, dy = DIRECTION_DELTAS[direction]
+            nx, ny = session.x + dx, session.y + dy
+            tile = self.world.get_tile(nx, ny)
+            if tile is None:
+                await self.broadcaster.send_to_player(
+                    session.player_id,
+                    {"type": "error", "text": f"You cannot go {direction} from here."},
+                )
+                return
+            if not tile.passable:
+                await self.broadcaster.send_to_player(
+                    session.player_id,
+                    {"type": "error", "text": f"That way is blocked by {tile.terrain}."},
+                )
+                return
+
+            old_room_id = session.room_id
+            session.x = nx
+            session.y = ny
+            session.active_dialog = None
+            dest_room = self.world.room_at(nx, ny)
+            if dest_room is not None:
+                session.room_id = dest_room.id
+
+            if self.db is not None:
+                from src.db.characters import update_character_location
+
+                await update_character_location(
+                    self.db,
+                    session.player_id,
+                    room_id=session.room_id,
+                    world_id=self.world.id,
+                    x=session.x,
+                    y=session.y,
+                )
+
+            if old_room_id != session.room_id:
+                await self.broadcaster.broadcast_to_room(
+                    old_room_id,
+                    {"type": "system", "text": f"{session.name} leaves to the {direction}."},
+                    exclude_player_id=session.player_id,
+                )
+                await self.broadcaster.broadcast_to_room(
+                    session.room_id,
+                    {"type": "system", "text": f"{session.name} arrives."},
+                    exclude_player_id=session.player_id,
+                )
+            await self._send_room_view(session)
+            return
+
         current_room = self.world.get_room(session.room_id)
         if current_room is None:
             return
@@ -503,7 +572,14 @@ class GameEngine:
         from src.db.npcs import list_room_npcs, update_character_vitals
 
         for session in list(self.players.values()):
-            npcs = await list_room_npcs(self.db, session.room_id)
+            room_here = (
+                self.world.room_at(session.x, session.y)
+                if self.world.tiles and session.x is not None and session.y is not None
+                else self.world.get_room(session.room_id)
+            )
+            if room_here is None:
+                continue
+            npcs = await list_room_npcs(self.db, room_here.id)
             for npc in npcs:
                 if npc.aggressiveness != "hostile":
                     continue
@@ -551,20 +627,64 @@ class GameEngine:
         )
 
     async def _send_room_view(self, session: PlayerSession) -> None:
-        room: Room | None = self.world.get_room(session.room_id)
-        if room is None:
+        px = session.x
+        py = session.y
+        room_here = (
+            self.world.room_at(px, py)
+            if self.world.tiles and px is not None and py is not None
+            else self.world.get_room(session.room_id)
+        )
+        tile_here = (
+            self.world.get_tile(px, py)
+            if self.world.tiles and px is not None and py is not None
+            else None
+        )
+
+        if room_here is not None:
+            room_id = room_here.id
+            title = room_here.title
+            description = room_here.description
+        elif tile_here is not None:
+            room_id = session.room_id
+            title = f"{self.world.name} ({tile_here.terrain.capitalize()})"
+            description = tile_here.description or self.world.description
+        else:
             return
 
-        others = [p.name for p in self.players_in_room(room.id, exclude_player_id=session.player_id)]
-        exits = sorted(room.exits.keys())
+        if self.world.tiles and px is not None and py is not None:
+            exits = [
+                direction
+                for direction, (dx, dy) in DIRECTION_DELTAS.items()
+                if (adj := self.world.get_tile(px + dx, py + dy)) is not None and adj.passable
+            ]
+        elif room_here is not None:
+            exits = sorted(room_here.exits.keys())
+        else:
+            exits = []
+
+        others = [p.name for p in self.players_in_room(session.room_id, exclude_player_id=session.player_id)]
         items: list[str] = []
         npcs: list[str] = []
+        room_item_coords: set[tuple[int, int]] = set()
+        room_npc_coords: dict[tuple[int, int], tuple[str, str]] = {}
+
         if self.db is not None:
             from src.db.items import list_room_items
             from src.db.npcs import list_room_npcs
 
-            items = [it.name for it in await list_room_items(self.db, room.id)]
-            npcs = [n.name for n in await list_room_npcs(self.db, room.id)]
+            if room_here is not None:
+                items = [it.name for it in await list_room_items(self.db, room_here.id)]
+                npcs = [n.name for n in await list_room_npcs(self.db, room_here.id)]
+
+            for r in self.world.rooms.values():
+                if r.x is None or r.y is None:
+                    continue
+                r_items = await list_room_items(self.db, r.id)
+                if r_items:
+                    room_item_coords.add((r.x, r.y))
+                r_npcs = await list_room_npcs(self.db, r.id)
+                if r_npcs:
+                    room_npc_coords[(r.x, r.y)] = (r_npcs[0].name, r_npcs[0].aggressiveness)
 
         map_rooms = [
             {
@@ -578,23 +698,39 @@ class GameEngine:
             if r.x is not None and r.y is not None
         ]
 
+        map_tiles = [
+            {
+                "x": t.x,
+                "y": t.y,
+                "symbol": t.symbol,
+                "terrain": t.terrain,
+                "has_item": (t.x, t.y) in room_item_coords,
+                "npc": room_npc_coords.get((t.x, t.y), (None, None))[0],
+                "npc_aggr": room_npc_coords.get((t.x, t.y), (None, None))[1],
+            }
+            for t in self.world.tiles
+        ]
+
         await self.broadcaster.send_to_player(
             session.player_id,
             {
                 "type": "room",
-                "room_id": room.id,
-                "title": room.title,
-                "description": room.description,
+                "room_id": room_id,
+                "title": title,
+                "description": description,
                 "exits": exits,
                 "players": others,
                 "items": items,
                 "npcs": npcs,
-                "x": room.x,
-                "y": room.y,
+                "x": px,
+                "y": py,
                 "map": {
-                    "player_x": room.x,
-                    "player_y": room.y,
+                    "player_x": px,
+                    "player_y": py,
+                    "width": self.world.width,
+                    "height": self.world.height,
                     "rooms": map_rooms,
+                    "tiles": map_tiles,
                 },
             },
         )
