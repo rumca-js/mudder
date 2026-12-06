@@ -52,6 +52,9 @@ def parse_command(raw_input: str) -> ParsedCommand:
     if head in {"inventory", "inv", "i"}:
         return ParsedCommand(verb="inventory", raw=cleaned)
 
+    if head in {"stats", "status"}:
+        return ParsedCommand(verb="stats", raw=cleaned)
+
     if head in {"examine", "x", "inspect"}:
         return ParsedCommand(verb="examine", target=rest, raw=cleaned)
 

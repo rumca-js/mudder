@@ -31,6 +31,8 @@ class ServerIntegrationTests(unittest.TestCase):
                 self.assertIn("id=\"panel-options\"", html_res.text)
                 self.assertIn("id=\"screen-character\"", html_res.text)
                 self.assertIn("id=\"screen-world\"", html_res.text)
+                self.assertIn("id=\"map-panel\"", html_res.text)
+                self.assertIn("id=\"char-hud\"", html_res.text)
                 self.assertIn("id=\"event-log\"", html_res.text)
                 self.assertIn("id=\"location-banner\"", html_res.text)
 
@@ -45,6 +47,14 @@ class ServerIntegrationTests(unittest.TestCase):
                     initial = ws.receive_json()
                     self.assertEqual(initial["type"], "room")
                     self.assertEqual(initial["room_id"], "starter:square")
+                    self.assertIn("map", initial)
+                    self.assertEqual(initial["map"]["player_x"], 1)
+                    self.assertEqual(initial["map"]["player_y"], 1)
+
+                    ws.send_json({"command": "stats"})
+                    stats_ev = ws.receive_json()
+                    self.assertEqual(stats_ev["type"], "info")
+                    self.assertIn("Tester", stats_ev["text"])
 
                     ws.send_json({"command": "n"})
                     moved = ws.receive_json()

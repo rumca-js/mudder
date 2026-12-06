@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from src.db.connection import Database
 
 HELP_TEXT = (
-    "Available commands: look (l), n/s/e/w (north/south/east/west), "
+    "Available commands: look (l), stats, n/s/e/w (north/south/east/west), "
     "examine <item>, take <item>, drop <item>, inventory (i), equip <item>, use <item>, "
     "talk <npc>, choose <n>, attack <npc>, say <msg>, shout <msg>, help"
 )
@@ -142,6 +142,10 @@ class GameEngine:
             await self.broadcaster.send_to_player(
                 player_id, {"type": "info", "text": HELP_TEXT}
             )
+            return
+
+        if cmd.verb == "stats":
+            await self._handle_stats(session)
             return
 
         if cmd.verb == "move" and cmd.target:
@@ -522,6 +526,30 @@ class GameEngine:
                     {"type": "character", "character": updated_char.to_dict()},
                 )
 
+    async def _handle_stats(self, session: PlayerSession) -> None:
+        if self.db is not None:
+            from src.db.characters import get_character_by_id
+
+            record = await get_character_by_id(self.db, session.player_id)
+            if record is not None:
+                await self.broadcaster.send_to_player(
+                    session.player_id,
+                    {
+                        "type": "info",
+                        "text": (
+                            f"{record.name} — {record.race} {record.char_class} | "
+                            f"Lv {record.level} (XP {record.xp}) | "
+                            f"HP {record.hp}/{record.max_hp} | STA {record.stamina} | MANA {record.mana}"
+                        ),
+                    },
+                )
+                return
+
+        await self.broadcaster.send_to_player(
+            session.player_id,
+            {"type": "info", "text": f"{session.name} (in {session.room_id})"},
+        )
+
     async def _send_room_view(self, session: PlayerSession) -> None:
         room: Room | None = self.world.get_room(session.room_id)
         if room is None:
@@ -538,6 +566,18 @@ class GameEngine:
             items = [it.name for it in await list_room_items(self.db, room.id)]
             npcs = [n.name for n in await list_room_npcs(self.db, room.id)]
 
+        map_rooms = [
+            {
+                "id": r.id,
+                "title": r.title,
+                "x": r.x,
+                "y": r.y,
+                "terrain": r.terrain,
+            }
+            for r in self.world.rooms.values()
+            if r.x is not None and r.y is not None
+        ]
+
         await self.broadcaster.send_to_player(
             session.player_id,
             {
@@ -551,6 +591,11 @@ class GameEngine:
                 "npcs": npcs,
                 "x": room.x,
                 "y": room.y,
+                "map": {
+                    "player_x": room.x,
+                    "player_y": room.y,
+                    "rooms": map_rooms,
+                },
             },
         )
 

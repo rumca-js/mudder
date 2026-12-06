@@ -214,8 +214,73 @@ button:hover {
   gap: 10px;
 }
 
+.world-top-grid {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
+}
+
+@media (max-width: 680px) {
+  .world-top-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 .location-banner {
   padding: 12px 14px;
+}
+
+.map-panel {
+  padding: 10px 14px;
+  min-width: 150px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.map-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.map-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent);
+  text-transform: uppercase;
+}
+
+.map-grid {
+  display: grid;
+  gap: 2px;
+  justify-content: center;
+  align-content: center;
+}
+
+.map-cell {
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 3px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.map-cell--room {
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+.map-cell--player {
+  background: rgba(245, 158, 11, 0.18);
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  font-weight: 700;
 }
 
 .location-header {

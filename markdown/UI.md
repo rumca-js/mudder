@@ -17,12 +17,12 @@ Inspired by `/home/hunter/WorkDir/git/rumca-js.github.io/projects/mud/markdown/U
 
 - Accessible from both the Connect screen and the World View top bar.
 - **UI Theme:** `dark-fantasy`, `retro-amber` (persisted in `localStorage`).
-- **Map Mode:** `ascii`, `glyph`, `none` (preference persisted in `localStorage`; map panel rendering is planned in `TODO.md`).
+- **Map Mode:** `ascii`, `glyph`, `none` (persisted in `localStorage`).
 
 ## World View Elements
 
 - **Top HUD:** Connection status badge, character name/race/class/level, `HP`, `Stamina`, `Mana`, `XP`, **Options** button, and **Disconnect** button.
 - **Location Banner (`#location-banner`):** Current room title, `(x, y)` coordinates, description, exits, ground items, NPCs, and nearby players.
+- **Map Panel (`#map-panel`):** 2D `(x, y)` viewport centered on the world's mapped rooms, rendering in `ascii` (`@`, `#`, `+`, `v`) or `glyph` (`🧑`, `⛲`, `🍺`, `⚖️`, `⛩️`) mode.
 - **Event Log (`#event-log`):** Auto-scrolling narrative output for room descriptions, dialogs (`choose <n>`), `say`/`shout`, combat, and system messages.
-- **Quick Bar & Command Input (`#command-form`):** Quick action buttons (`Look`, `Inventory`, `Help`) and terminal prompt with command history (`ArrowUp` / `ArrowDown`).
-- **Map Panel (Planned):** 2D `(x, y)` viewport (`ascii`/`glyph`/`svg`) using room coordinates (tracked in [TODO.md](file:///home/hunter/WorkDir/git/mudder/markdown/TODO.md)).
+- **Quick Bar & Command Input (`#command-form`):** Quick action buttons (`Look`, `Stats`, `Inventory`, `Help`) and terminal prompt with command history (`ArrowUp` / `ArrowDown`).

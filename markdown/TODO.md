@@ -3,7 +3,6 @@
 
 # TODO
  - start game leads into character creators. something like D&D. strength, dexterity, etc. name class,
- - there is no 'Map' as in reference project. Referenced project has char map, glyph map. some items can be created as data by SVG, if necessary
 
 # DONE
 
@@ -48,4 +47,8 @@
 ## 9. Lobby, Connect/Options & Help Flow
 - [x] Add 3-screen browser flow (Connect host/port & Options -> Character Select/Creator -> World View).
 - [x] Implement `help` command outputting available commands.
+
+## 10. Map Viewport & Top HUD
+- [x] Send 2D `(x, y)` room map data in `room` events and add `stats` command.
+- [x] Render `#map-panel` (`ascii` / `glyph` / `none`) and Top HUD quick-action buttons (`Look`, `Stats`, `Inventory`, `Help`).
 

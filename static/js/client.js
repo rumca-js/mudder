@@ -29,6 +29,9 @@ const creatorPreviewEl = document.getElementById("creator-preview");
 const charErrorEl = document.getElementById("char-error");
 
 const screenWorld = document.getElementById("screen-world");
+const mapPanelEl = document.getElementById("map-panel");
+const mapModeLabelEl = document.getElementById("map-mode-label");
+const mapGridEl = document.getElementById("map-grid");
 const roomTitleEl = document.getElementById("room-title");
 const roomCoordsEl = document.getElementById("room-coords");
 const roomDescEl = document.getElementById("room-desc");
@@ -46,6 +49,7 @@ let socket = null;
 let activeScreen = "connect";
 let racesById = {};
 let classesById = {};
+let lastMapState = null;
 
 // Default host/port to current origin
 serverHostInput.value = window.location.hostname || "localhost";
@@ -100,6 +104,7 @@ optThemeSelect.addEventListener("change", () => {
 
 optMapModeSelect.addEventListener("change", () => {
   localStorage.setItem("mudder_map_mode", optMapModeSelect.value);
+  renderMap(lastMapState);
 });
 
 function toggleOptions(show) {
@@ -123,6 +128,61 @@ function updateCharacterHud(char) {
   hudStatsEl.textContent = `HP ${char.hp}/${char.max_hp} | STA ${char.stamina} | MANA ${char.mana} | XP ${char.xp}`;
 }
 
+function getRoomSymbol(room, mode) {
+  if (mode === "glyph") {
+    if (room.terrain === "wood") return "🍺";
+    if (room.terrain === "dirt") return "⛩️";
+    if (room.title && room.title.toLowerCase().includes("market")) return "⚖️";
+    return "⛲";
+  }
+  if (room.terrain === "wood") return "+";
+  if (room.terrain === "dirt") return "v";
+  return "#";
+}
+
+function renderMap(mapState) {
+  const mode = optMapModeSelect.value || "ascii";
+  mapModeLabelEl.textContent = mode;
+  mapPanelEl.classList.toggle("hidden", mode === "none");
+  if (mode === "none" || !mapState || !mapState.rooms || !mapState.rooms.length) {
+    mapGridEl.innerHTML = "";
+    return;
+  }
+
+  const rooms = mapState.rooms;
+  const minX = Math.min(...rooms.map((r) => r.x));
+  const maxX = Math.max(...rooms.map((r) => r.x));
+  const minY = Math.min(...rooms.map((r) => r.y));
+  const maxY = Math.max(...rooms.map((r) => r.y));
+  const cols = maxX - minX + 1;
+
+  const byCoord = new Map(rooms.map((r) => [`${r.x},${r.y}`, r]));
+  mapGridEl.style.gridTemplateColumns = `repeat(${cols}, 24px)`;
+  mapGridEl.innerHTML = "";
+
+  for (let y = minY; y <= maxY; y++) {
+    for (let x = minX; x <= maxX; x++) {
+      const cell = document.createElement("div");
+      const room = byCoord.get(`${x},${y}`);
+      const isPlayer = x === mapState.player_x && y === mapState.player_y;
+
+      if (isPlayer) {
+        cell.className = "map-cell map-cell--player";
+        cell.textContent = mode === "glyph" ? "🧑" : "@";
+        cell.title = room ? `${room.title} (You)` : "You";
+      } else if (room) {
+        cell.className = "map-cell map-cell--room";
+        cell.textContent = getRoomSymbol(room, mode);
+        cell.title = room.title;
+      } else {
+        cell.className = "map-cell";
+        cell.textContent = "·";
+      }
+      mapGridEl.appendChild(cell);
+    }
+  }
+}
+
 function updateLocationBanner(event) {
   roomTitleEl.textContent = event.title || event.room_id || "Unknown";
   roomCoordsEl.textContent =
@@ -135,6 +195,10 @@ function updateLocationBanner(event) {
   roomNpcsEl.textContent = event.npcs && event.npcs.length ? event.npcs.join(", ") : "none";
   roomPlayersEl.textContent =
     event.players && event.players.length ? event.players.join(", ") : "alone";
+  if (event.map) {
+    lastMapState = event.map;
+    renderMap(lastMapState);
+  }
 }
 
 function handleServerEvent(event) {

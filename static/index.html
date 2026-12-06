@@ -104,24 +104,35 @@
 
     <!-- Screen 3: World View UI -->
     <div id="screen-world" class="world-view hidden">
-      <section id="location-banner" class="panel location-banner" aria-live="polite">
-        <div class="location-header">
-          <h1 id="room-title" class="room-title">Entering World...</h1>
-          <span id="room-coords" class="room-coords"></span>
-        </div>
-        <p id="room-desc" class="room-desc"></p>
-        <div class="location-meta">
-          <span><strong>Exits:</strong> <span id="room-exits">—</span></span>
-          <span><strong>Items:</strong> <span id="room-items">—</span></span>
-          <span><strong>NPCs:</strong> <span id="room-npcs">—</span></span>
-          <span><strong>Here:</strong> <span id="room-players">—</span></span>
-        </div>
-      </section>
+      <div class="world-top-grid">
+        <section id="location-banner" class="panel location-banner" aria-live="polite">
+          <div class="location-header">
+            <h1 id="room-title" class="room-title">Entering World...</h1>
+            <span id="room-coords" class="room-coords"></span>
+          </div>
+          <p id="room-desc" class="room-desc"></p>
+          <div class="location-meta">
+            <span><strong>Exits:</strong> <span id="room-exits">—</span></span>
+            <span><strong>Items:</strong> <span id="room-items">—</span></span>
+            <span><strong>NPCs:</strong> <span id="room-npcs">—</span></span>
+            <span><strong>Here:</strong> <span id="room-players">—</span></span>
+          </div>
+        </section>
+
+        <aside id="map-panel" class="panel map-panel" aria-label="Area Map">
+          <div class="map-header">
+            <span class="map-title">Map</span>
+            <span id="map-mode-label" class="room-coords">ascii</span>
+          </div>
+          <div id="map-grid" class="map-grid"></div>
+        </aside>
+      </div>
 
       <main id="event-log" class="panel event-log" aria-live="polite"></main>
 
       <div class="quick-bar">
         <button type="button" data-cmd="look">Look</button>
+        <button type="button" data-cmd="stats">Stats</button>
         <button type="button" data-cmd="inventory">Inventory</button>
         <button type="button" data-cmd="help">Help</button>
       </div>
