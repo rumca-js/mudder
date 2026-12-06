@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import argparse
+import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+import uvicorn
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from src.db import Database, seed_room_items, seed_room_npcs, sync_world
+from src.db.connection import reset_full_database, reset_world_state
 from src.engine.character import load_classes, load_races
 from src.engine.items import load_item_templates
 from src.engine.loop import GameEngine, GameTickLoop
@@ -38,8 +42,17 @@ def create_app(
     dialogs_dir: Path = DIALOGS_DIR,
     db_path: Path = DEFAULT_DB_PATH,
     tick_interval: float = 1.0,
+    reset: bool = False,
+    reset_full: bool = False,
 ) -> FastAPI:
     """Create and configure the FastAPI application, engine, DB, and tick loop."""
+    if reset_full:
+        reset_full_database(db_path)
+    elif reset:
+        tmp_db = Database(db_path)
+        reset_world_state(tmp_db)
+        tmp_db.close()
+
     world = load_world(world_file)
     races = load_races(races_file)
     classes = load_classes(classes_file)
@@ -94,4 +107,50 @@ def create_app(
     return app
 
 
-app = create_app()
+app = create_app(
+    db_path=Path(os.environ.get("MUDDER_DB_PATH", str(DEFAULT_DB_PATH))),
+)
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    """Parse CLI arguments for launching the Mudder server."""
+    parser = argparse.ArgumentParser(description="Run the Mudder server.")
+    parser.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1)")
+    parser.add_argument("--port", type=int, default=8000, help="Bind port (default: 8000)")
+    parser.add_argument("--reload", action="store_true", help="Enable auto-reload")
+    parser.add_argument("--db", type=Path, default=DEFAULT_DB_PATH, help="SQLite DB path")
+    parser.add_argument(
+        "--reset",
+        action="store_true",
+        help="Reset world NPCs, ground items, and flags while keeping characters",
+    )
+    parser.add_argument(
+        "--reset-full",
+        action="store_true",
+        help="Delete the SQLite database and recreate everything from scratch",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> None:
+    """CLI entrypoint supporting --reset and --reset-full startup flags."""
+    args = parse_args(argv)
+    os.environ["MUDDER_DB_PATH"] = str(args.db)
+
+    if args.reset_full:
+        reset_full_database(args.db)
+    elif args.reset:
+        tmp_db = Database(args.db)
+        reset_world_state(tmp_db)
+        tmp_db.close()
+
+    uvicorn.run(
+        "src.main:app",
+        host=args.host,
+        port=args.port,
+        reload=args.reload,
+    )
+
+
+if __name__ == "__main__":
+    main()

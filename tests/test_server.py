@@ -8,7 +8,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from src.main import STARTER_WORLD_FILE, create_app
+from src.main import STARTER_WORLD_FILE, create_app, parse_args
 
 
 class ServerIntegrationTests(unittest.TestCase):
@@ -71,3 +71,64 @@ class ServerIntegrationTests(unittest.TestCase):
                     said = ws.receive_json()
                     self.assertEqual(said["type"], "say")
                     self.assertEqual(said["text"], "Tester says: Hello tavern!")
+
+    def test_reset_and_reset_full_flags(self) -> None:
+        args_reset = parse_args(["--reset"])
+        self.assertTrue(args_reset.reset)
+        self.assertFalse(args_reset.reset_full)
+
+        args_full = parse_args(["--reset-full"])
+        self.assertTrue(args_full.reset_full)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            db_path = Path(tmpdir) / "reset_test.db"
+
+            # Initial run: create a character and clear NPCs via attack/DB
+            app1 = create_app(
+                world_file=STARTER_WORLD_FILE,
+                db_path=db_path,
+                tick_interval=10.0,
+            )
+            with TestClient(app1) as client:
+                res = client.post(
+                    "/api/characters",
+                    json={"name": "Hero", "race": "human", "class": "warrior"},
+                )
+                self.assertEqual(res.status_code, 201)
+                # Kill goblin via WS
+                char_id = res.json()["character"]["id"]
+                with client.websocket_connect(f"/ws?character_id={char_id}") as ws:
+                    ws.receive_json()  # character
+                    ws.receive_json()  # room
+                    for step in ("s", "s", "s"):
+                        ws.send_json({"command": step})
+                        ws.receive_json()
+                    for _ in range(3):
+                        ws.send_json({"command": "attack goblin"})
+                        ws.receive_json()
+
+            # Restart with reset=True: character remains, world NPCs re-seeded
+            app2 = create_app(
+                world_file=STARTER_WORLD_FILE,
+                db_path=db_path,
+                tick_interval=10.0,
+                reset=True,
+            )
+            with TestClient(app2) as client:
+                chars = client.get("/api/characters").json()["characters"]
+                self.assertEqual([c["name"] for c in chars], ["Hero"])
+                with client.websocket_connect(f"/ws?character_id={chars[0]['id']}") as ws:
+                    ws.receive_json()  # character
+                    room_ev = ws.receive_json()  # room (starter:gate)
+                    self.assertIn("Goblin Scout", room_ev["npcs"])
+
+            # Restart with reset_full=True: everything wiped including characters
+            app3 = create_app(
+                world_file=STARTER_WORLD_FILE,
+                db_path=db_path,
+                tick_interval=10.0,
+                reset_full=True,
+            )
+            with TestClient(app3) as client:
+                chars = client.get("/api/characters").json()["characters"]
+                self.assertEqual(chars, [])

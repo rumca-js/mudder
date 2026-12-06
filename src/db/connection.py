@@ -10,7 +10,7 @@ from typing import TypeVar
 from sqlalchemy import Engine, create_engine, event, text
 from sqlalchemy.orm import Session
 
-from src.db.models import Base
+from src.db.models import Base, ItemModel, NpcModel, WorldFlagModel
 
 T = TypeVar("T")
 
@@ -135,3 +135,23 @@ class Database:
                         return fn(session)
 
             return await asyncio.to_thread(_run)
+
+
+def reset_full_database(db_path: str | Path) -> None:
+    """Delete the SQLite database file and any WAL/SHM sidecars."""
+    path = Path(db_path)
+    if str(path) == ":memory:":
+        return
+    for candidate in (path, Path(f"{path}-wal"), Path(f"{path}-shm")):
+        if candidate.exists():
+            candidate.unlink()
+
+
+def reset_world_state(db: Database) -> None:
+    """Clear NPCs, unowned ground items, and world flags while keeping characters."""
+    db.initialize()
+    with Session(db.engine) as session:
+        with session.begin():
+            session.query(NpcModel).delete()
+            session.query(ItemModel).filter(ItemModel.owner_character_id.is_(None)).delete()
+            session.query(WorldFlagModel).delete()
