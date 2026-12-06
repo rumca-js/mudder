@@ -65,6 +65,14 @@ def init_schema(engine: Engine) -> None:
             "y": "INTEGER",
         },
     )
+    _ensure_table_columns(
+        engine,
+        "items",
+        {
+            "x": "INTEGER",
+            "y": "INTEGER",
+        },
+    )
 
 
 def _ensure_table_columns(

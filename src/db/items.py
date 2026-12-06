@@ -30,6 +30,8 @@ class ItemRecord:
     room_id: str | None
     equipped_slot: str | None
     properties: dict[str, Any]
+    x: int | None = None
+    y: int | None = None
 
     @classmethod
     def from_model(cls, model: ItemModel) -> ItemRecord:
@@ -46,6 +48,8 @@ class ItemRecord:
             room_id=model.room_id,
             equipped_slot=model.equipped_slot,
             properties=props,
+            x=model.x,
+            y=model.y,
         )
 
 
@@ -119,6 +123,8 @@ async def seed_room_items(
                         name=tpl.name,
                         item_type=tpl.item_type,
                         room_id=room.id,
+                        x=room.x,
+                        y=room.y,
                         properties_json=json.dumps(props),
                     )
                 )
@@ -137,6 +143,50 @@ async def list_room_items(db: Database, room_id: str) -> list[ItemRecord]:
             .where(ItemModel.room_id == room_id, ItemModel.owner_character_id.is_(None))
             .order_by(ItemModel.name)
         )
+        return [ItemRecord.from_model(m) for m in session.scalars(stmt).all()]
+
+    return await db.read(_query)
+
+
+async def list_all_world_items(db: Database) -> list[ItemRecord]:
+    """Return all unowned items currently on the ground."""
+
+    def _query(session: Session) -> list[ItemRecord]:
+        stmt = (
+            select(ItemModel)
+            .where(ItemModel.owner_character_id.is_(None))
+            .order_by(ItemModel.name)
+        )
+        return [ItemRecord.from_model(m) for m in session.scalars(stmt).all()]
+
+    return await db.read(_query)
+
+
+async def list_cell_items(
+    db: Database, *, room_id: str | None, x: int | None, y: int | None
+) -> list[ItemRecord]:
+    """Return all ground items at (x, y) if given, otherwise in room_id."""
+
+    def _query(session: Session) -> list[ItemRecord]:
+        if x is not None and y is not None:
+            stmt = (
+                select(ItemModel)
+                .where(
+                    ItemModel.owner_character_id.is_(None),
+                    ItemModel.x == x,
+                    ItemModel.y == y,
+                )
+                .order_by(ItemModel.name)
+            )
+        else:
+            stmt = (
+                select(ItemModel)
+                .where(
+                    ItemModel.owner_character_id.is_(None),
+                    ItemModel.room_id == room_id,
+                )
+                .order_by(ItemModel.name)
+            )
         return [ItemRecord.from_model(m) for m in session.scalars(stmt).all()]
 
     return await db.read(_query)
@@ -290,3 +340,155 @@ async def use_item(
         return f"Using {record.name} has no effect right now.", None
 
     return await db.write(_use)
+
+
+async def take_item_at(
+    db: Database,
+    character_id: str,
+    query: str,
+    *,
+    room_id: str | None,
+    x: int | None,
+    y: int | None,
+) -> tuple[ItemRecord | None, str | None]:
+    """Pick up a matching item at (x, y) or room_id. Returns (item, error_msg)."""
+
+    def _take(session: Session) -> tuple[ItemRecord | None, str | None]:
+        if x is not None and y is not None:
+            stmt = select(ItemModel).where(
+                ItemModel.owner_character_id.is_(None),
+                ItemModel.x == x,
+                ItemModel.y == y,
+            )
+        else:
+            stmt = select(ItemModel).where(
+                ItemModel.owner_character_id.is_(None),
+                ItemModel.room_id == room_id,
+            )
+        items = list(session.scalars(stmt).all())
+        target = _match_item(items, query)
+        if target is None:
+            return None, None
+        if target.item_type == "corpse":
+            return None, f"You cannot pick up {target.name}."
+        target.room_id = None
+        target.x = None
+        target.y = None
+        target.owner_character_id = character_id
+        session.flush()
+        return ItemRecord.from_model(target), None
+
+    return await db.write(_take)
+
+
+async def drop_item_at(
+    db: Database,
+    character_id: str,
+    query: str,
+    *,
+    room_id: str | None,
+    x: int | None,
+    y: int | None,
+) -> ItemRecord | None:
+    """Drop a matching item from character_id's inventory onto (x, y) / room_id."""
+
+    def _drop(session: Session) -> ItemRecord | None:
+        items = list(
+            session.scalars(
+                select(ItemModel).where(ItemModel.owner_character_id == character_id)
+            ).all()
+        )
+        target = _match_item(items, query)
+        if target is None:
+            return None
+        target.owner_character_id = None
+        target.equipped_slot = None
+        target.room_id = room_id
+        target.x = x
+        target.y = y
+        session.flush()
+        return ItemRecord.from_model(target)
+
+    return await db.write(_drop)
+
+
+async def drop_all_inventory_and_spawn_corpse(
+    db: Database,
+    character_id: str,
+    *,
+    character_name: str,
+    room_id: str | None,
+    x: int | None,
+    y: int | None,
+    ticks_remaining: int = 30,
+) -> list[ItemRecord]:
+    """Drop all items held by character_id and leave a temporary corpse in that cell."""
+
+    def _drop_all(session: Session) -> list[ItemRecord]:
+        held = list(
+            session.scalars(
+                select(ItemModel).where(ItemModel.owner_character_id == character_id)
+            ).all()
+        )
+        dropped: list[ItemRecord] = []
+        for item in held:
+            item.owner_character_id = None
+            item.equipped_slot = None
+            item.room_id = room_id
+            item.x = x
+            item.y = y
+            dropped.append(ItemRecord.from_model(item))
+
+        corpse = ItemModel(
+            id=str(uuid.uuid4()),
+            template_id="corpse:player",
+            name=f"Body of {character_name}",
+            item_type="corpse",
+            owner_character_id=None,
+            room_id=room_id,
+            x=x,
+            y=y,
+            properties_json=json.dumps(
+                {
+                    "ticks_remaining": ticks_remaining,
+                    "description": f"The fallen remains of {character_name}.",
+                }
+            ),
+        )
+        session.add(corpse)
+        session.flush()
+        dropped.append(ItemRecord.from_model(corpse))
+        return dropped
+
+    return await db.write(_drop_all)
+
+
+async def tick_corpses(db: Database) -> int:
+    """Decrement corpse lifetimes by 1 tick and remove expired corpses. Returns removed count."""
+
+    def _tick(session: Session) -> int:
+        corpses = list(
+            session.scalars(
+                select(ItemModel).where(
+                    ItemModel.item_type == "corpse",
+                    ItemModel.owner_character_id.is_(None),
+                )
+            ).all()
+        )
+        removed = 0
+        for corpse in corpses:
+            try:
+                props = json.loads(corpse.properties_json or "{}")
+            except json.JSONDecodeError:
+                props = {}
+            remaining = int(props.get("ticks_remaining", 0)) - 1
+            if remaining <= 0:
+                session.delete(corpse)
+                removed += 1
+            else:
+                props["ticks_remaining"] = remaining
+                corpse.properties_json = json.dumps(props)
+        session.flush()
+        return removed
+
+    return await db.write(_tick)

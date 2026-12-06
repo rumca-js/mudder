@@ -175,3 +175,31 @@ async def update_character_vitals(
         return CharacterRecord.from_model(char)
 
     return await db.write(_update)
+
+
+async def respawn_character(
+    db: Database,
+    character_id: str,
+    *,
+    room_id: str,
+    world_id: str,
+    x: int | None,
+    y: int | None,
+) -> CharacterRecord | None:
+    """Restore a slain character to full HP at the given spawn location."""
+
+    def _respawn(session: Session) -> CharacterRecord | None:
+        char = session.get(CharacterModel, character_id)
+        if char is None:
+            return None
+        char.hp = char.max_hp
+        char.room_id = room_id
+        char.world_id = world_id
+        char.x = x
+        char.y = y
+        char.updated_at = func.datetime("now")
+        session.flush()
+        session.refresh(char)
+        return CharacterRecord.from_model(char)
+
+    return await db.write(_respawn)

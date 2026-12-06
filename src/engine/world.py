@@ -48,6 +48,9 @@ class World:
     width: int = 0
     height: int = 0
     tiles: list[TileCell] = field(default_factory=list)
+    spawn_room_id: str | None = None
+    spawn_x: int | None = None
+    spawn_y: int | None = None
     _tile_index: dict[tuple[int, int], TileCell] = field(
         default_factory=dict, init=False, repr=False
     )
@@ -74,6 +77,14 @@ class World:
     def room_at(self, x: int, y: int) -> Room | None:
         """Return the named room located at (x, y), if any."""
         return self._room_coords.get((x, y))
+
+    def spawn_point(self) -> tuple[str, int | None, int | None]:
+        """Return (room_id, x, y) for the level's player spawn/respawn point."""
+        room_id = self.spawn_room_id or self.start_room_id
+        room = self.get_room(room_id)
+        x = self.spawn_x if self.spawn_x is not None else (room.x if room else None)
+        y = self.spawn_y if self.spawn_y is not None else (room.y if room else None)
+        return room_id, x, y
 
 
 def load_world(world_file: str | Path) -> World:
@@ -117,6 +128,7 @@ def load_world(world_file: str | Path) -> World:
 
     height = int(data.get("height", len(rows)))
     width = int(data.get("width", max((len(r) for r in rows), default=0)))
+    spawn = data.get("spawn") or {}
 
     return World(
         id=world_id,
@@ -127,4 +139,7 @@ def load_world(world_file: str | Path) -> World:
         width=width,
         height=height,
         tiles=tiles,
+        spawn_room_id=spawn.get("room_id"),
+        spawn_x=spawn.get("x"),
+        spawn_y=spawn.get("y"),
     )

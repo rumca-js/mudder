@@ -41,6 +41,8 @@ class EventBroadcaster(Protocol):
     ) -> None: ...
 
 
+CORPSE_LIFETIME_TICKS = 30
+
 DIRECTION_DELTAS: dict[str, tuple[int, int]] = {
     "north": (0, -1),
     "south": (0, 1),
@@ -317,13 +319,20 @@ class GameEngine:
             return
 
         from src.db.items import (
-            drop_item,
+            drop_item_at,
             equip_item,
+            list_cell_items,
             list_character_items,
-            list_room_items,
-            take_item,
+            take_item_at,
             use_item,
         )
+
+        room_here = (
+            self.world.room_at(session.x, session.y)
+            if self.world.tiles and session.x is not None and session.y is not None
+            else self.world.get_room(session.room_id)
+        )
+        cell_room_id = room_here.id if room_here else None
 
         if verb == "inventory":
             items = await list_character_items(self.db, session.player_id)
@@ -348,7 +357,9 @@ class GameEngine:
 
         if verb == "examine":
             inv = await list_character_items(self.db, session.player_id)
-            room_items = await list_room_items(self.db, session.room_id)
+            room_items = await list_cell_items(
+                self.db, room_id=cell_room_id, x=session.x, y=session.y
+            )
             q = target.strip().lower()
             match = next(
                 (it for it in [*inv, *room_items] if q in it.name.lower() or q == it.template_id.lower()),
@@ -360,14 +371,30 @@ class GameEngine:
                 )
                 return
             tpl = self.item_templates.get(match.template_id)
-            desc = tpl.description if tpl else f"{match.name} ({match.item_type})."
+            desc = (
+                tpl.description
+                if tpl
+                else match.properties.get("description", f"{match.name} ({match.item_type}).")
+            )
             await self.broadcaster.send_to_player(
                 session.player_id, {"type": "info", "text": f"{match.name}: {desc}"}
             )
             return
 
         if verb == "take":
-            taken = await take_item(self.db, session.player_id, session.room_id, target)
+            taken, err = await take_item_at(
+                self.db,
+                session.player_id,
+                target,
+                room_id=cell_room_id,
+                x=session.x,
+                y=session.y,
+            )
+            if err is not None:
+                await self.broadcaster.send_to_player(
+                    session.player_id, {"type": "error", "text": err}
+                )
+                return
             if taken is None:
                 await self.broadcaster.send_to_player(
                     session.player_id, {"type": "error", "text": f"There is no '{target}' here."}
@@ -385,7 +412,14 @@ class GameEngine:
             return
 
         if verb == "drop":
-            dropped = await drop_item(self.db, session.player_id, session.room_id, target)
+            dropped = await drop_item_at(
+                self.db,
+                session.player_id,
+                target,
+                room_id=cell_room_id,
+                x=session.x,
+                y=session.y,
+            )
             if dropped is None:
                 await self.broadcaster.send_to_player(
                     session.player_id, {"type": "error", "text": f"You don't have '{target}'."}
@@ -584,11 +618,14 @@ class GameEngine:
         if self.db is None or not self.players:
             return
 
+        from src.db.items import tick_corpses
         from src.db.npcs import (
             list_all_living_npcs,
             update_character_vitals,
             update_npc_location,
         )
+
+        await tick_corpses(self.db)
 
         all_npcs = await list_all_living_npcs(self.db)
         sessions = list(self.players.values())
@@ -662,10 +699,10 @@ class GameEngine:
     async def _npc_attack_player(
         self, npc_name: str, dmg: int, session: PlayerSession
     ) -> None:
-        """Apply hostile NPC melee damage to a player and push updated character state."""
+        """Apply hostile NPC melee damage to a player and respawn on death."""
         if self.db is None:
             return
-        from src.db.npcs import update_character_vitals
+        from src.db.npcs import respawn_character, update_character_vitals
 
         updated_char = await update_character_vitals(
             self.db, session.player_id, hp_delta=-dmg
@@ -679,6 +716,55 @@ class GameEngine:
                 "text": f"{npc_name} strikes you for {dmg} damage! (HP {updated_char.hp}/{updated_char.max_hp})",
             },
         )
+        if updated_char.hp <= 0:
+            from src.db.items import drop_all_inventory_and_spawn_corpse
+
+            death_room = (
+                self.world.room_at(session.x, session.y)
+                if self.world.tiles and session.x is not None and session.y is not None
+                else self.world.get_room(session.room_id)
+            )
+            await drop_all_inventory_and_spawn_corpse(
+                self.db,
+                session.player_id,
+                character_name=session.name,
+                room_id=death_room.id if death_room else None,
+                x=session.x,
+                y=session.y,
+                ticks_remaining=CORPSE_LIFETIME_TICKS,
+            )
+            spawn_room_id, spawn_x, spawn_y = self.world.spawn_point()
+            respawned = await respawn_character(
+                self.db,
+                session.player_id,
+                room_id=spawn_room_id,
+                world_id=self.world.id,
+                x=spawn_x,
+                y=spawn_y,
+            )
+            if respawned is None:
+                return
+            session.room_id = spawn_room_id
+            session.x = spawn_x
+            session.y = spawn_y
+            session.active_dialog = None
+            spawn_room = self.world.get_room(spawn_room_id)
+            spawn_label = spawn_room.title if spawn_room else spawn_room_id
+            await self.broadcaster.send_to_player(
+                session.player_id,
+                {
+                    "type": "error",
+                    "sound": "hurt",
+                    "text": f"You were slain by {npc_name}! You awaken at {spawn_label}.",
+                },
+            )
+            await self.broadcaster.send_to_player(
+                session.player_id,
+                {"type": "character", "character": respawned.to_dict()},
+            )
+            await self._send_room_view(session)
+            return
+
         await self.broadcaster.send_to_player(
             session.player_id,
             {"type": "character", "character": updated_char.to_dict()},
@@ -753,11 +839,16 @@ class GameEngine:
         room_npc_coords: dict[tuple[int, int], tuple[str, str]] = {}
 
         if self.db is not None:
-            from src.db.items import list_room_items
+            from src.db.items import list_all_world_items, list_cell_items
             from src.db.npcs import list_all_living_npcs
 
-            if room_here is not None:
-                items = [it.name for it in await list_room_items(self.db, room_here.id)]
+            cell_items = await list_cell_items(
+                self.db,
+                room_id=room_here.id if room_here else None,
+                x=px,
+                y=py,
+            )
+            items = [it.name for it in cell_items]
 
             all_npcs = await list_all_living_npcs(self.db)
             for n in all_npcs:
@@ -772,11 +863,10 @@ class GameEngine:
                 elif n.room_id and (r := self.world.get_room(n.room_id)) and r.x is not None and r.y is not None:
                     room_npc_coords.setdefault((r.x, r.y), (n.name, n.aggressiveness))
 
-            for r in self.world.rooms.values():
-                if r.x is None or r.y is None:
-                    continue
-                r_items = await list_room_items(self.db, r.id)
-                if r_items:
+            for it in await list_all_world_items(self.db):
+                if it.x is not None and it.y is not None:
+                    room_item_coords.add((it.x, it.y))
+                elif it.room_id and (r := self.world.get_room(it.room_id)) and r.x is not None and r.y is not None:
                     room_item_coords.add((r.x, r.y))
 
         map_rooms = [

@@ -210,3 +210,119 @@ class NpcAndTickTests(unittest.TestCase):
                     db.close()
 
         asyncio.run(_run())
+
+    def test_player_death_respawns_at_spawn_point(self) -> None:
+        async def _run() -> None:
+            with tempfile.TemporaryDirectory() as tmpdir:
+                world = load_world(STARTER_WORLD_FILE)
+                self.assertEqual(world.spawn_point(), ("starter:square", 5, 6))
+                npc_templates = load_npc_templates(CHARACTERS_DIR)
+                dialogs = load_dialogs(DIALOGS_DIR)
+                db = Database(Path(tmpdir) / "death.db")
+                db.initialize()
+                try:
+                    await sync_world(db, world)
+                    await seed_room_npcs(db, world, npc_templates)
+
+                    # Spawn player at starter:gate (5, 9) with 2 HP (Goblin Scout deals 2 dmg)
+                    char = await create_character(
+                        db,
+                        name="Fragile",
+                        race="elf",
+                        char_class="mage",
+                        max_hp=12,
+                        stamina=10,
+                        mana=24,
+                        room_id="starter:gate",
+                        world_id="starter",
+                        x=5,
+                        y=9,
+                    )
+                    from src.db.items import list_cell_items, list_character_items, seed_room_items, take_item_at
+                    from src.db.npcs import update_character_vitals
+                    from src.engine.items import load_item_templates
+                    from src.engine.loop import CORPSE_LIFETIME_TICKS
+                    from src.main import ITEMS_DIR
+
+                    item_templates = load_item_templates(ITEMS_DIR)
+                    await seed_room_items(db, world, item_templates)
+                    # Give Fragile the Brass Lantern from starter:square before dying at (5, 9)
+                    taken_lantern, _ = await take_item_at(
+                        db, char.id, "lantern", room_id="starter:square", x=5, y=6
+                    )
+                    self.assertIsNotNone(taken_lantern)
+
+                    await update_character_vitals(db, char.id, hp_delta=-10)
+
+                    broadcaster = RoomBroadcaster()
+                    engine = GameEngine(
+                        world=world,
+                        broadcaster=broadcaster,
+                        db=db,
+                        npc_templates=npc_templates,
+                        dialogs=dialogs,
+                    )
+                    broadcaster.set_room_lookup(
+                        lambda pid: engine.players[pid].room_id
+                        if pid in engine.players
+                        else None
+                    )
+                    inbox: list[dict] = []
+
+                    async def send_fn(ev: dict) -> None:
+                        inbox.append(ev)
+
+                    broadcaster.register(char.id, send_fn)
+                    await engine.add_player(
+                        char.id,
+                        char.name,
+                        room_id="starter:gate",
+                        character=char.to_dict(),
+                        x=5,
+                        y=9,
+                    )
+
+                    inbox.clear()
+                    await engine.process_tick(1)
+
+                    self.assertTrue(
+                        any("You were slain by Goblin Scout" in e.get("text", "") for e in inbox)
+                    )
+                    char_ev = next(e for e in inbox if e.get("type") == "character")
+                    self.assertEqual(char_ev["character"]["hp"], 12)
+                    self.assertEqual(char_ev["character"]["room_id"], "starter:square")
+                    self.assertEqual((char_ev["character"]["x"], char_ev["character"]["y"]), (5, 6))
+
+                    room_ev = next(e for e in inbox if e.get("type") == "room")
+                    self.assertEqual(room_ev["room_id"], "starter:square")
+                    self.assertEqual((room_ev["x"], room_ev["y"]), (5, 6))
+
+                    # Inventory is empty; lantern & corpse are at death cell (5, 9)
+                    self.assertEqual(await list_character_items(db, char.id), [])
+                    death_items = await list_cell_items(
+                        db, room_id="starter:gate", x=5, y=9
+                    )
+                    names = [it.name for it in death_items]
+                    self.assertIn("Brass Lantern", names)
+                    self.assertIn("Body of Fragile", names)
+
+                    # Corpse cannot be picked up
+                    picked, err = await take_item_at(
+                        db, char.id, "body", room_id="starter:gate", x=5, y=9
+                    )
+                    self.assertIsNone(picked)
+                    self.assertIn("cannot pick up", (err or "").lower())
+
+                    # Corpse disappears after CORPSE_LIFETIME_TICKS ticks; lantern remains
+                    for t in range(2, CORPSE_LIFETIME_TICKS + 2):
+                        await engine.process_tick(t)
+                    remaining_items = await list_cell_items(
+                        db, room_id="starter:gate", x=5, y=9
+                    )
+                    remaining_names = [it.name for it in remaining_items]
+                    self.assertNotIn("Body of Fragile", remaining_names)
+                    self.assertIn("Brass Lantern", remaining_names)
+                finally:
+                    db.close()
+
+        asyncio.run(_run())

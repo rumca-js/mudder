@@ -5,6 +5,7 @@
   "width": 16,
   "height": 12,
   "start_room_id": "starter:square",
+  "spawn": { "room_id": "starter:square", "x": 5, "y": 6 },
   "legend": {
     ".": { "terrain": "grass", "passable": true, "description": "Soft wild grass stretches beneath an open sky." },
     ",": { "terrain": "floor", "passable": true, "description": "Worn wooden floorboards creak softly underfoot." },

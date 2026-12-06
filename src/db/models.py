@@ -92,6 +92,8 @@ class ItemModel(Base):
     room_id: Mapped[str | None] = mapped_column(
         String, ForeignKey("rooms.id", ondelete="CASCADE"), nullable=True
     )
+    x: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    y: Mapped[int | None] = mapped_column(Integer, nullable=True)
     equipped_slot: Mapped[str | None] = mapped_column(String, nullable=True)
     properties_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
 
