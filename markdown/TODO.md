@@ -2,6 +2,7 @@
 > Move done things into DONE
 
 # TODO
+- [ ] Enhance combat mechanics with status effects and tick-based cooldowns.
 
 # DONE
 
@@ -53,4 +54,12 @@
 
 ## 11. D&D Ability Scores & Point-Buy Character Creator
 - [x] Add 6 D&D attributes (`strength`, `dexterity`, `constitution`, `intelligence`, `wisdom`, `charisma`) with 27-point buy validation, DB persistence, stat modifiers, and interactive `-`/`+` creator UI.
+
+## 12. Combat, NPC Triggers, Death/Respawn, Audio & Engine Split
+- [x] Color-code Top HUD HP (`>90%` green, `<10%` red).
+- [x] Add NPC `(x, y)` coordinates and 4-cell hostile `aggro_radius` chase/attack triggers.
+- [x] Add zero-asset Web Audio API sound effects (`static/js/audio.js`) and Options toggle.
+- [x] Add level `spawn` point, player death/respawn, inventory drop, and expiring player corpses.
+- [x] Add continuous auto-combat (`attack <npc>` until death or `stop`) and character combat roles (`manual`, `defend`, `passive`).
+- [x] Split `src/engine/loop.py` into `session.py`, `views.py`, `item_commands.py`, and `combat.py`.
 

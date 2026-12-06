@@ -20,12 +20,16 @@ mudder/
 │   ├── __init__.py
 │   ├── engine/                 # Core game loop, command parser, world/room model, combat
 │   │   ├── __init__.py
-│   │   ├── world.py            # Hybrid room/grid world model & template loader
-│   │   ├── character.py        # Race/class templates and starting stat calculation
+│   │   ├── character.py        # Race/class templates, D&D point-buy validation, stat calculation
+│   │   ├── combat.py           # Dialogs, auto-combat, NPC aggro/chase AI, death/respawn
+│   │   ├── item_commands.py    # Inventory, examine, take, drop, equip, and use handlers
 │   │   ├── items.py            # Item templates and loader
+│   │   ├── loop.py             # GameEngine coordinator & async background game tick loop
 │   │   ├── npc.py              # NPC templates and dialog graph loader
 │   │   ├── parser.py           # Command parser (verb, target)
-│   │   └── loop.py             # GameEngine & async background game tick loop
+│   │   ├── session.py          # EventBroadcaster protocol, PlayerSession, constants
+│   │   ├── views.py            # Movement, stats, and 2D room/map snapshot builder
+│   │   └── world.py            # Hybrid room/grid world model, spawn point, & template loader
 │   ├── db/                     # SQLAlchemy ORM models, SQLite WAL engine, single-writer coordination
 │   │   ├── __init__.py
 │   │   ├── models.py           # SQLAlchemy DeclarativeBase ORM models
@@ -43,7 +47,8 @@ mudder/
 │   ├── css/
 │   │   └── style.css
 │   └── js/
-│       └── client.js
+│       ├── audio.js            # Zero-asset Web Audio API sound synthesizer
+│       └── client.js           # Browser WebSocket client, HUD, map, and creator UI
 ├── data/                       # Static world & entity templates (data-driven, themeable)
 │   ├── config.json             # Global engine/game settings
 │   ├── commands.json           # Command definitions and aliases

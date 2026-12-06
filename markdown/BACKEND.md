@@ -2,16 +2,24 @@
 
 ## Transport & Concurrency
 
-- **HTTP & WebSockets:** `FastAPI` + `uvicorn` serves the static client (`static/`), REST lobby endpoints (`/health`, `/api/templates`, `/api/characters`), and persistent WebSocket connections (`/ws`).
+- **HTTP & WebSockets:** `FastAPI` + `uvicorn` serves the static client (`static/`), REST lobby endpoints (`/health`, `/api/templates` returning races, classes, roles, and 27-point buy config, and `/api/characters`), and persistent WebSocket connections (`/ws`).
 - **Session Registry:** `RoomBroadcaster` (`src/server/ws.py`) maps active WebSocket connections by `player_id` and resolves room membership via `GameEngine` so broadcasts can be scoped to a room or the entire world.
 
 ## Main Game Loop
 
 - Runs continuously on server startup via FastAPI `lifespan` as a background `asyncio.Task` (`GameTickLoop` in `src/engine/loop.py`).
 - Processes:
-  - Player commands received over `/ws` (`look`, `n/s/e/w`, `examine`, `take`, `drop`, `inventory`, `equip`, `use`, `talk`, `choose`, `attack`, `say`, `shout`, `help`).
-  - Periodic world ticks (`GameEngine.process_tick`) for hostile NPC actions.
+  - Player commands received over `/ws` (`look`, `stats`, `n/s/e/w`, `examine`, `take`, `drop`, `inventory`, `equip`, `use`, `talk`, `choose`, `attack`, `stop`, `role`, `say`, `shout`, `help`).
+  - Periodic world ticks (`GameEngine.process_tick` -> `process_world_tick` in `src/engine/combat.py`) for player auto-combat, hostile NPC 4-cell aggro/chase & melee attacks, NPC retaliation, and corpse lifetime expiration.
   - Real-time JSON event broadcasting (`room`, `character`, `dialog`, `say`, `shout`, `system`, `info`, `error`).
+
+## Engine Modules
+
+- `src/engine/loop.py`: `GameEngine` coordinator, player lifecycle, command dispatch, and `GameTickLoop`.
+- `src/engine/session.py`: `EventBroadcaster` protocol, `PlayerSession` state, and movement/corpse constants.
+- `src/engine/views.py`: Movement (`handle_move`), `stats` (`handle_stats`), and 2D room/map snapshot builder (`send_room_view`).
+- `src/engine/item_commands.py`: Inventory, examine, take, drop, equip, and use handlers.
+- `src/engine/combat.py`: Dialogs, `attack`/`stop`/`role` handlers, NPC aggro/chase AI, player death/respawn at `World.spawn_point()` with inventory drop + corpse spawning.
 
 ## Command Pipeline
 
