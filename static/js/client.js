@@ -486,6 +486,10 @@ async function connectToServer() {
       newClassSelect.appendChild(opt);
     }
 
+    if (newRoleSelect) {
+      newRoleSelect.value = "defend";
+    }
+
     const { characters } = await charsRes.json();
     renderSavedCharacters(characters);
     updateCreatorPreview();
@@ -591,6 +595,9 @@ createForm.addEventListener("submit", async (e) => {
 
     const created = data.character;
     newNameInput.value = "";
+    if (newRoleSelect) {
+      newRoleSelect.value = "defend";
+    }
     resetCreatorAttributes();
     enterWorldWithCharacter(created.id, created.name);
   } catch {

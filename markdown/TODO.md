@@ -2,10 +2,11 @@
 > Move done things into DONE
 
 # TODO
- - add weight
+ - add weight of inventory
  - should places be connected via grpah?
 - [ ] Enhance combat mechanics with status effects and tick-based cooldowns.
 - if goblin is killed, he is no more. maybe we should 'spawn it' regularly?
+- can we have save states?
 
 # DONE
 

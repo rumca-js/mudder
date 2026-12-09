@@ -95,6 +95,7 @@ class ServerIntegrationTests(unittest.TestCase):
                     json={"name": "Hero", "race": "human", "class": "warrior"},
                 )
                 self.assertEqual(res.status_code, 201)
+                self.assertEqual(res.json()["character"]["role"], "defend")
                 # Take Brass Lantern from starter:square via WS
                 char_id = res.json()["character"]["id"]
                 with client.websocket_connect(f"/ws?character_id={char_id}") as ws:
