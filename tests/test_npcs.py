@@ -6,6 +6,7 @@ import asyncio
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from src.db import (
     Database,
@@ -23,8 +24,22 @@ from src.main import CHARACTERS_DIR, DIALOGS_DIR, STARTER_WORLD_FILE
 from src.server.ws import RoomBroadcaster
 
 
+def _fixed_randint(a: int, b: int) -> int:
+    """Deterministic dice roll helper for combat tests (d20 -> 15, 1d4 -> 2)."""
+    if (a, b) == (1, 20):
+        return 15
+    if (a, b) == (1, 4):
+        return 2
+    return a
+
+
 class NpcAndTickTests(unittest.TestCase):
     """Verify NPCs, dialog choices, combat, and hostile tick attacks."""
+
+    def setUp(self) -> None:
+        patcher = patch("src.engine.combat.random.randint", side_effect=_fixed_randint)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def test_load_npc_templates_and_dialogs(self) -> None:
         npcs = load_npc_templates(CHARACTERS_DIR)
@@ -61,6 +76,7 @@ class NpcAndTickTests(unittest.TestCase):
                         world_id="starter",
                         x=1,
                         y=0,
+                        attributes={"strength": 16},
                     )
 
                     broadcaster = RoomBroadcaster()
@@ -351,6 +367,7 @@ class NpcAndTickTests(unittest.TestCase):
                         world_id="starter",
                         x=5,
                         y=9,
+                        attributes={"strength": 16},
                     )
 
                     broadcaster = RoomBroadcaster()
@@ -449,6 +466,7 @@ class NpcAndTickTests(unittest.TestCase):
                         world_id="starter",
                         x=5,
                         y=9,
+                        attributes={"strength": 16},
                         role="defend",
                     )
 
