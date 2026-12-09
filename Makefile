@@ -14,5 +14,8 @@ install:
 run:
 	$(POETRY) run uvicorn src.main:app --reload
 
+reset:
+	$(POETRY) run python -m src.main --reset-full
+
 test:
 	$(POETRY) run pytest

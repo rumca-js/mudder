@@ -207,6 +207,7 @@ class GameEngine:
                 session,
                 cmd.verb,
                 cmd.target,
+                item_templates=self.item_templates,
             )
             return
 
@@ -218,7 +219,12 @@ class GameEngine:
     async def process_tick(self, _tick_number: int) -> None:
         """Periodic world tick: expire corpses and run hostile NPC aggro/chase/attacks."""
         await process_world_tick(
-            self.world, self.db, self.broadcaster, self.players, self.npc_templates
+            self.world,
+            self.db,
+            self.broadcaster,
+            self.players,
+            self.npc_templates,
+            item_templates=self.item_templates,
         )
 
 

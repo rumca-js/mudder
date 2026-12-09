@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import random
+import re
 from typing import TYPE_CHECKING
 
-from src.engine.character import VALID_ROLES
+from src.engine.character import VALID_ROLES, ability_modifier
+from src.engine.items import ItemTemplate
 from src.engine.npc import DialogGraph, NpcTemplate
 from src.engine.session import (
     CORPSE_LIFETIME_TICKS,
@@ -17,6 +20,43 @@ from src.engine.world import World
 
 if TYPE_CHECKING:
     from src.db.connection import Database
+
+_DICE_RE = re.compile(r"^\s*(\d+)d(\d+)\s*([+-]\s*\d+)?\s*$", re.IGNORECASE)
+
+
+def parse_dice(expr: str | int) -> tuple[int, int, int]:
+    """Parse a D&D dice expression (e.g. '1d6', '2d4+1', or 2) into (count, sides, mod)."""
+    if isinstance(expr, int):
+        return 0, 0, expr
+    text = str(expr).strip()
+    if text.lstrip("+-").isdigit():
+        return 0, 0, int(text)
+    match = _DICE_RE.match(text)
+    if not match:
+        raise ValueError(f"Invalid dice expression: {expr!r}")
+    count = int(match.group(1))
+    sides = int(match.group(2))
+    mod = int(match.group(3).replace(" ", "")) if match.group(3) else 0
+    return count, sides, mod
+
+
+def roll_dice(expr: str | int, *, multiplier: int = 1, bonus: int = 0) -> int:
+    """Roll a dice expression (doubling dice on crits via multiplier) and clamp to >= 1."""
+    count, sides, mod = parse_dice(expr)
+    total = mod + bonus
+    if count > 0 and sides > 0:
+        total += sum(random.randint(1, sides) for _ in range(count * max(1, multiplier)))
+    return max(1, total)
+
+
+def _resolve_attack_roll(attack_bonus: int, target_ac: int) -> tuple[bool, bool]:
+    """Roll 1d20 + attack_bonus vs target_ac. Returns (hit, is_crit)."""
+    d20 = random.randint(1, 20)
+    if d20 == 1:
+        return False, False
+    if d20 == 20:
+        return True, True
+    return (d20 + attack_bonus >= target_ac), False
 
 
 async def handle_role_command(
@@ -100,6 +140,7 @@ async def handle_npc_command(
     session: PlayerSession,
     verb: str,
     target: str | None,
+    item_templates: dict[str, ItemTemplate] | None = None,
 ) -> None:
     """Handle talk, choose, and attack commands."""
     if db is None:
@@ -230,7 +271,14 @@ async def handle_npc_command(
         already_fighting = session.combat_target_id == npc.id
         session.combat_target_id = npc.id
         still_alive = await _perform_player_attack(
-            world, db, broadcaster, players, npc_templates, session, npc
+            world,
+            db,
+            broadcaster,
+            players,
+            npc_templates,
+            session,
+            npc,
+            item_templates=item_templates,
         )
         if still_alive and not already_fighting:
             await broadcaster.send_to_player(
@@ -257,14 +305,38 @@ async def _perform_player_attack(
     npc_templates: dict[str, NpcTemplate],
     session: PlayerSession,
     npc,
+    *,
+    item_templates: dict[str, ItemTemplate] | None = None,
 ) -> bool:
     """Execute one melee strike from session against npc. Returns True if npc survives."""
+    from src.db.characters import get_character_by_id
     from src.db.items import list_character_items
     from src.db.npcs import damage_npc, update_character_vitals
 
+    char = await get_character_by_id(db, session.player_id)
+    str_mod = ability_modifier(char.strength) if char is not None else 0
+    npc_tpl = npc_templates.get(npc.template_id)
+    target_ac = npc_tpl.armor_class if npc_tpl else 10
+
+    hit, is_crit = _resolve_attack_roll(str_mod, target_ac)
+    if not hit:
+        await broadcaster.broadcast_to_room(
+            session.room_id,
+            {
+                "type": "info",
+                "text": f"{session.name} swings at {npc.name} and misses.",
+            },
+        )
+        return True
+
     inv = await list_character_items(db, session.player_id)
-    has_weapon = any(it.equipped_slot == "main_hand" for it in inv)
-    dmg = 6 if has_weapon else 4
+    weapon = next((it for it in inv if it.equipped_slot == "main_hand"), None)
+    dmg_expr: str | int = "1"
+    if weapon is not None:
+        tpl = item_templates.get(weapon.template_id) if item_templates else None
+        dmg_expr = tpl.properties.get("damage", "1d6") if tpl else "1d6"
+
+    dmg = roll_dice(dmg_expr, multiplier=2 if is_crit else 1, bonus=str_mod)
     updated_npc = await damage_npc(db, npc.id, dmg)
     if updated_npc is None:
         session.combat_target_id = None
@@ -294,11 +366,13 @@ async def _perform_player_attack(
         await send_room_view(world, db, broadcaster, players, session)
         return False
 
+    hit_verb = "critically hits" if is_crit else "hits"
+    end_punct = "!" if is_crit else "."
     await broadcaster.broadcast_to_room(
         session.room_id,
         {
             "type": "info",
-            "text": f"{session.name} hits {updated_npc.name} for {dmg} damage ({updated_npc.hp}/{updated_npc.max_hp} HP).",
+            "text": f"{session.name} {hit_verb} {updated_npc.name} for {dmg} damage ({updated_npc.hp}/{updated_npc.max_hp} HP){end_punct}",
         },
     )
     return True
@@ -330,27 +404,54 @@ async def npc_attack_player(
     broadcaster: EventBroadcaster,
     players: dict[str, PlayerSession],
     npc_name: str,
-    dmg: int,
+    dmg_expr: str | int,
     session: PlayerSession,
     *,
     npc_id: str | None = None,
+    attack_bonus: int = 0,
 ) -> None:
-    """Apply hostile NPC melee damage to a player and respawn on death."""
+    """Apply hostile NPC melee attack (d20 vs player AC) and respawn on death."""
     if db is None:
         return
+    from src.db.characters import get_character_by_id
     from src.db.items import drop_all_inventory_and_spawn_corpse
     from src.db.npcs import respawn_character, update_character_vitals
 
+    char = await get_character_by_id(db, session.player_id)
+    player_ac = 10 + ability_modifier(char.dexterity) if char is not None else 10
+    hit, is_crit = _resolve_attack_roll(attack_bonus, player_ac)
+    if not hit:
+        await broadcaster.send_to_player(
+            session.player_id,
+            {"type": "info", "text": f"{npc_name} strikes at you and misses!"},
+        )
+        if (
+            npc_id is not None
+            and session.role == "defend"
+            and session.combat_target_id is None
+        ):
+            session.combat_target_id = npc_id
+            await broadcaster.send_to_player(
+                session.player_id,
+                {
+                    "type": "info",
+                    "text": f"You automatically defend yourself against {npc_name}! (Type 'stop' to disengage.)",
+                },
+            )
+        return
+
+    dmg = roll_dice(dmg_expr, multiplier=2 if is_crit else 1)
     updated_char = await update_character_vitals(
         db, session.player_id, hp_delta=-dmg
     )
     if updated_char is None:
         return
+    strike_verb = "critically strikes" if is_crit else "strikes"
     await broadcaster.send_to_player(
         session.player_id,
         {
             "type": "error",
-            "text": f"{npc_name} strikes you for {dmg} damage! (HP {updated_char.hp}/{updated_char.max_hp})",
+            "text": f"{npc_name} {strike_verb} you for {dmg} damage! (HP {updated_char.hp}/{updated_char.max_hp})",
         },
     )
     if updated_char.hp <= 0:
@@ -426,6 +527,8 @@ async def process_world_tick(
     broadcaster: EventBroadcaster,
     players: dict[str, PlayerSession],
     npc_templates: dict[str, NpcTemplate],
+    *,
+    item_templates: dict[str, ItemTemplate] | None = None,
 ) -> None:
     """Periodic world tick: expire corpses and run hostile NPC aggro/chase/attacks."""
     if db is None or not players:
@@ -448,14 +551,22 @@ async def process_world_tick(
             session.combat_target_id = None
             continue
         await _perform_player_attack(
-            world, db, broadcaster, players, npc_templates, session, target_npc
+            world,
+            db,
+            broadcaster,
+            players,
+            npc_templates,
+            session,
+            target_npc,
+            item_templates=item_templates,
         )
 
     # 2. NPC aggro, chase, and retaliation
     all_npcs = await list_all_living_npcs(db)
     for npc in all_npcs:
         tpl = npc_templates.get(npc.template_id)
-        dmg = tpl.attack_damage if tpl else 2
+        dmg_expr = tpl.attack_damage if tpl else 2
+        attack_bonus = tpl.attack_bonus if tpl else 0
         aggro_radius = tpl.aggro_radius if tpl else 4
 
         if npc.aggressiveness != "hostile":
@@ -474,9 +585,10 @@ async def process_world_tick(
                     broadcaster,
                     players,
                     npc.name,
-                    dmg,
+                    dmg_expr,
                     retaliate_target,
                     npc_id=npc.id,
+                    attack_bonus=attack_bonus,
                 )
             continue
 
@@ -498,9 +610,10 @@ async def process_world_tick(
                     broadcaster,
                     players,
                     npc.name,
-                    dmg,
+                    dmg_expr,
                     target_session,
                     npc_id=npc.id,
+                    attack_bonus=attack_bonus,
                 )
             elif aggro_radius > 0 and dist <= aggro_radius:
                 step = next_step_toward(
@@ -528,5 +641,13 @@ async def process_world_tick(
             for session in sessions:
                 if session.room_id == npc.room_id:
                     await npc_attack_player(
-                        world, db, broadcaster, players, npc.name, dmg, session, npc_id=npc.id
+                        world,
+                        db,
+                        broadcaster,
+                        players,
+                        npc.name,
+                        dmg_expr,
+                        session,
+                        npc_id=npc.id,
+                        attack_bonus=attack_bonus,
                     )

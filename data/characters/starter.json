@@ -5,7 +5,9 @@
     "max_hp": 30,
     "aggressiveness": "friendly",
     "dialog_id": "starter:marta",
-    "attack_damage": 1,
+    "attack_damage": "1",
+    "armor_class": 10,
+    "attack_bonus": 0,
     "xp_reward": 0,
     "description": "A stout innkeeper wiping down oak mugs behind the counter."
   },
@@ -16,7 +18,9 @@
     "aggressiveness": "hostile",
     "aggro_radius": 4,
     "dialog_id": null,
-    "attack_damage": 2,
+    "attack_damage": "1d4",
+    "armor_class": 12,
+    "attack_bonus": 2,
     "xp_reward": 15,
     "description": "A wiry green-skinned scout clutching a jagged dagger."
   }

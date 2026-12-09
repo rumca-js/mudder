@@ -18,7 +18,9 @@ class NpcTemplate:
     aggressiveness: str = "neutral"
     aggro_radius: int = 0
     dialog_id: str | None = None
-    attack_damage: int = 2
+    attack_damage: str | int = 2
+    armor_class: int = 10
+    attack_bonus: int = 0
     xp_reward: int = 10
     description: str = ""
 
@@ -70,7 +72,9 @@ def load_npc_templates(characters_dir: str | Path) -> dict[str, NpcTemplate]:
                 aggressiveness=aggressiveness,
                 aggro_radius=int(val.get("aggro_radius", default_aggro)),
                 dialog_id=val.get("dialog_id"),
-                attack_damage=int(val.get("attack_damage", 2)),
+                attack_damage=val.get("attack_damage", 2),
+                armor_class=int(val.get("armor_class", 10)),
+                attack_bonus=int(val.get("attack_bonus", 0)),
                 xp_reward=int(val.get("xp_reward", 10)),
                 description=val.get("description", ""),
             )
