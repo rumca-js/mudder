@@ -10,7 +10,7 @@
 - Runs continuously on server startup via FastAPI `lifespan` as a background `asyncio.Task` (`GameTickLoop` in `src/engine/loop.py`).
 - Processes:
   - Player commands received over `/ws` (`look`, `stats`, `n/s/e/w`, `examine`, `take`, `drop`, `inventory`, `equip`, `use`, `talk`, `choose`, `attack`, `stop`, `role`, `say`, `shout`, `help`).
-  - Periodic world ticks (`GameEngine.process_tick` -> `process_world_tick` in `src/engine/combat.py`) for player auto-combat, hostile NPC 4-cell aggro/chase & melee attacks, NPC retaliation, and corpse lifetime expiration.
+  - Periodic world ticks (`GameEngine.process_tick` -> `process_world_tick` in `src/engine/combat.py`) only run for **live worlds** (worlds with at least one connected player), using an in-memory active-world NPC cache to avoid per-tick SQLite scans while processing player auto-combat, hostile NPC 4-cell aggro/chase & melee attacks, NPC retaliation, and corpse lifetime expiration.
   - Real-time JSON event broadcasting (`room`, `character`, `dialog`, `say`, `shout`, `system`, `info`, `error`).
 
 ## Engine Modules

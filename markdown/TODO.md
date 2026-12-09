@@ -5,6 +5,7 @@
  - add weight
  - should places be connected via grpah?
 - [ ] Enhance combat mechanics with status effects and tick-based cooldowns.
+- if goblin is killed, he is no more. maybe we should 'spawn it' regularly?
 
 # DONE
 
@@ -64,4 +65,10 @@
 - [x] Add level `spawn` point, player death/respawn, inventory drop, and expiring player corpses.
 - [x] Add continuous auto-combat (`attack <npc>` until death or `stop`) and character combat roles (`manual`, `defend`, `passive`).
 - [x] Split `src/engine/loop.py` into `session.py`, `views.py`, `item_commands.py`, and `combat.py`.
+
+## 13. Multi-World, Live Worlds & Tick Scalability
+- [x] Add second world `orchard` (`Silverleaf Orchard`) with druids, goblin, and bidirectional portals.
+- [x] Default character role to `"defend"`.
+- [x] Skip empty worlds in `GameEngine.process_tick` so only live worlds (with active players) tick.
+- [x] Cache active-world living NPCs in memory during ticks and evict when the last player leaves.
 

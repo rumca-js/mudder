@@ -307,6 +307,7 @@ async def _perform_player_attack(
     npc,
     *,
     item_templates: dict[str, ItemTemplate] | None = None,
+    npc_cache: dict[str, object] | None = None,
 ) -> bool:
     """Execute one melee strike from session against npc. Returns True if npc survives."""
     from src.db.characters import get_character_by_id
@@ -340,9 +341,13 @@ async def _perform_player_attack(
     updated_npc = await damage_npc(db, npc.id, dmg)
     if updated_npc is None:
         session.combat_target_id = None
+        if npc_cache is not None:
+            npc_cache.pop(npc.id, None)
         return False
 
     if updated_npc.hp <= 0:
+        if npc_cache is not None:
+            npc_cache.pop(updated_npc.id, None)
         for p in players.values():
             if p.combat_target_id == updated_npc.id:
                 p.combat_target_id = None
@@ -365,6 +370,9 @@ async def _perform_player_attack(
             )
         await send_room_view(world, db, broadcaster, players, session)
         return False
+
+    if npc_cache is not None:
+        npc_cache[updated_npc.id] = updated_npc
 
     hit_verb = "critically hits" if is_crit else "hits"
     end_punct = "!" if is_crit else "."
@@ -531,18 +539,25 @@ async def process_world_tick(
     npc_templates: dict[str, NpcTemplate],
     *,
     item_templates: dict[str, ItemTemplate] | None = None,
+    npc_cache: dict[str, object] | None = None,
 ) -> None:
     """Periodic world tick: expire corpses and run hostile NPC aggro/chase/attacks."""
     if db is None or not players:
+        return
+
+    sessions = [s for s in players.values() if s.world_id == world.id]
+    if not sessions:
         return
 
     from src.db.items import tick_corpses
     from src.db.npcs import list_all_living_npcs, update_npc_location
 
     await tick_corpses(db, world_id=world.id)
-    sessions = [s for s in players.values() if s.world_id == world.id]
-    all_npcs = await list_all_living_npcs(db, world_id=world.id)
-    npcs_by_id = {n.id: n for n in all_npcs}
+    if npc_cache is not None:
+        npcs_by_id = npc_cache
+    else:
+        all_npcs = await list_all_living_npcs(db, world_id=world.id)
+        npcs_by_id = {n.id: n for n in all_npcs}
 
     # 1. Player auto-combat strikes
     for session in sessions:
@@ -561,11 +576,11 @@ async def process_world_tick(
             session,
             target_npc,
             item_templates=item_templates,
+            npc_cache=npc_cache,
         )
 
     # 2. NPC aggro, chase, and retaliation
-    all_npcs = await list_all_living_npcs(db, world_id=world.id)
-    for npc in all_npcs:
+    for npc in list(npcs_by_id.values()):
         tpl = npc_templates.get(npc.template_id)
         dmg_expr = tpl.attack_damage if tpl else 2
         attack_bonus = tpl.attack_bonus if tpl else 0
@@ -624,13 +639,15 @@ async def process_world_tick(
                 if step is not None:
                     nx, ny = step
                     dest_room = world.room_at(nx, ny)
-                    await update_npc_location(
+                    moved_npc = await update_npc_location(
                         db,
                         npc.id,
                         room_id=dest_room.id if dest_room else None,
                         x=nx,
                         y=ny,
                     )
+                    if npc_cache is not None and moved_npc is not None:
+                        npc_cache[moved_npc.id] = moved_npc
                     await broadcaster.send_to_player(
                         target_session.player_id,
                         {

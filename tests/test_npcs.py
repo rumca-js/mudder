@@ -640,3 +640,166 @@ class NpcAndTickTests(unittest.TestCase):
                     db.close()
 
         asyncio.run(_run())
+
+    def test_empty_worlds_skipped_in_tick(self) -> None:
+        async def _run() -> None:
+            with tempfile.TemporaryDirectory() as tmpdir:
+                from src.db.items import drop_all_inventory_and_spawn_corpse, list_cell_items
+                from src.engine.loop import CORPSE_LIFETIME_TICKS
+
+                worlds = load_worlds(WORLDS_DIR)
+                starter = worlds["starter"]
+                orchard = worlds["orchard"]
+                npc_templates = load_npc_templates(CHARACTERS_DIR)
+                dialogs = load_dialogs(DIALOGS_DIR)
+                db = Database(Path(tmpdir) / "live_worlds.db")
+                db.initialize()
+                try:
+                    for w in (starter, orchard):
+                        await sync_world(db, w)
+                        await seed_room_npcs(db, w, npc_templates)
+
+                    # Spawn a corpse in orchard (empty world) and an active player in starter
+                    fallen = await create_character(
+                        db,
+                        name="Fallen",
+                        race="human",
+                        char_class="warrior",
+                        max_hp=20,
+                        stamina=10,
+                        mana=4,
+                        room_id="orchard:gate",
+                        world_id="orchard",
+                        x=2,
+                        y=6,
+                    )
+                    await drop_all_inventory_and_spawn_corpse(
+                        db,
+                        fallen.id,
+                        character_name=fallen.name,
+                        room_id="orchard:gate",
+                        x=2,
+                        y=6,
+                        ticks_remaining=2,
+                        world_id="orchard",
+                    )
+
+                    active = await create_character(
+                        db,
+                        name="Active",
+                        race="human",
+                        char_class="warrior",
+                        max_hp=20,
+                        stamina=10,
+                        mana=4,
+                        room_id="starter:square",
+                        world_id="starter",
+                        x=5,
+                        y=6,
+                    )
+                    broadcaster = RoomBroadcaster()
+                    engine = GameEngine(
+                        world=starter,
+                        broadcaster=broadcaster,
+                        db=db,
+                        npc_templates=npc_templates,
+                        dialogs=dialogs,
+                        worlds=worlds,
+                    )
+                    broadcaster.set_room_lookup(
+                        lambda pid: engine.players[pid].room_id
+                        if pid in engine.players
+                        else None
+                    )
+                    await engine.add_player(
+                        active.id,
+                        active.name,
+                        room_id="starter:square",
+                        character=active.to_dict(),
+                        x=5,
+                        y=6,
+                    )
+
+                    for t in range(1, CORPSE_LIFETIME_TICKS + 3):
+                        await engine.process_tick(t)
+
+                    orchard_items = await list_cell_items(
+                        db, room_id="orchard:gate", x=2, y=6, world_id="orchard"
+                    )
+                    self.assertIn("Body of Fallen", [it.name for it in orchard_items])
+                finally:
+                    db.close()
+
+        asyncio.run(_run())
+
+    def test_active_world_npc_cache_and_eviction(self) -> None:
+        async def _run() -> None:
+            with tempfile.TemporaryDirectory() as tmpdir:
+                worlds = load_worlds(WORLDS_DIR)
+                starter = worlds["starter"]
+                orchard = worlds["orchard"]
+                npc_templates = load_npc_templates(CHARACTERS_DIR)
+                dialogs = load_dialogs(DIALOGS_DIR)
+                db = Database(Path(tmpdir) / "cache.db")
+                db.initialize()
+                try:
+                    for w in (starter, orchard):
+                        await sync_world(db, w)
+                        await seed_room_npcs(db, w, npc_templates)
+
+                    char = await create_character(
+                        db,
+                        name="Observer",
+                        race="elf",
+                        char_class="mage",
+                        max_hp=20,
+                        stamina=10,
+                        mana=20,
+                        room_id="orchard:gate",
+                        world_id="orchard",
+                        x=2,
+                        y=6,
+                    )
+                    broadcaster = RoomBroadcaster()
+                    engine = GameEngine(
+                        world=starter,
+                        broadcaster=broadcaster,
+                        db=db,
+                        npc_templates=npc_templates,
+                        dialogs=dialogs,
+                        worlds=worlds,
+                    )
+                    broadcaster.set_room_lookup(
+                        lambda pid: engine.players[pid].room_id
+                        if pid in engine.players
+                        else None
+                    )
+                    await engine.add_player(
+                        char.id,
+                        char.name,
+                        room_id="orchard:gate",
+                        character=char.to_dict(),
+                        x=2,
+                        y=6,
+                    )
+
+                    # First tick loads orchard NPCs into cache
+                    await engine.process_tick(1)
+                    self.assertIn("orchard", engine._npc_cache)
+                    self.assertNotIn("starter", engine._npc_cache)
+
+                    # Subsequent tick reuses cache without querying list_all_living_npcs
+                    with patch(
+                        "src.db.npcs.list_all_living_npcs",
+                        wraps=list_all_living_npcs,
+                    ) as spy_list:
+                        await engine.process_tick(2)
+                        spy_list.assert_not_called()
+
+                    # Removing last player in orchard evicts its cache
+                    await engine.remove_player(char.id)
+                    self.assertNotIn("orchard", engine._npc_cache)
+                finally:
+                    db.close()
+
+        asyncio.run(_run())

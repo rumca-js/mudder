@@ -63,6 +63,7 @@ class GameEngine:
         self.npc_templates = npc_templates or {}
         self.dialogs = dialogs or {}
         self.players: dict[str, PlayerSession] = {}
+        self._npc_cache: dict[str, dict[str, object]] = {}
 
     def world_for(self, session: PlayerSession) -> World:
         """Return the World instance a player session currently occupies."""
@@ -139,6 +140,8 @@ class GameEngine:
             session.room_id,
             {"type": "system", "text": f"{session.name} vanishes into the mist."},
         )
+        if not any(p.world_id == session.world_id for p in self.players.values()):
+            self._npc_cache.pop(session.world_id, None)
 
     async def handle_command(self, player_id: str, raw_input: str) -> None:
         """Parse and execute a player command."""
@@ -234,6 +237,8 @@ class GameEngine:
                 cmd.target,
                 item_templates=self.item_templates,
             )
+            if cmd.verb == "attack":
+                self._npc_cache.pop(active_world.id, None)
             return
 
         await self.broadcaster.send_to_player(
@@ -242,8 +247,21 @@ class GameEngine:
         )
 
     async def process_tick(self, _tick_number: int) -> None:
-        """Periodic world tick: expire corpses and run hostile NPC aggro/chase/attacks."""
-        for world in self.worlds.values():
+        """Periodic world tick: only tick live worlds (with active players)."""
+        active_world_ids = {s.world_id for s in self.players.values()}
+        for cached_wid in list(self._npc_cache):
+            if cached_wid not in active_world_ids:
+                del self._npc_cache[cached_wid]
+
+        for wid in active_world_ids:
+            world = self.worlds.get(wid)
+            if world is None:
+                continue
+            if self.db is not None and wid not in self._npc_cache:
+                from src.db.npcs import list_all_living_npcs
+
+                npcs = await list_all_living_npcs(self.db, world_id=wid)
+                self._npc_cache[wid] = {n.id: n for n in npcs}
             await process_world_tick(
                 world,
                 self.db,
@@ -251,6 +269,7 @@ class GameEngine:
                 self.players,
                 self.npc_templates,
                 item_templates=self.item_templates,
+                npc_cache=self._npc_cache.get(wid),
             )
 
 
