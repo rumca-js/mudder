@@ -2,6 +2,8 @@
 > Move done things into DONE
 
 # TODO
+ - add weight
+ - should places be connected via grpah?
 - [ ] Enhance combat mechanics with status effects and tick-based cooldowns.
 
 # DONE
