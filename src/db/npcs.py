@@ -31,6 +31,7 @@ class NpcRecord:
     state: dict[str, Any]
     x: int | None = None
     y: int | None = None
+    world_id: str | None = None
 
     @classmethod
     def from_model(cls, model: NpcModel) -> NpcRecord:
@@ -49,6 +50,7 @@ class NpcRecord:
             state=state,
             x=model.x,
             y=model.y,
+            world_id=model.world_id,
         )
 
 
@@ -73,6 +75,7 @@ async def seed_room_npcs(
                         template_id=tpl.template_id,
                         name=tpl.name,
                         room_id=room.id,
+                        world_id=world.id,
                         x=room.x,
                         y=room.y,
                         hp=tpl.max_hp,
@@ -101,15 +104,16 @@ async def list_room_npcs(db: Database, room_id: str) -> list[NpcRecord]:
     return await db.read(_query)
 
 
-async def list_all_living_npcs(db: Database) -> list[NpcRecord]:
-    """Return all living NPCs across the world."""
+async def list_all_living_npcs(
+    db: Database, world_id: str | None = None
+) -> list[NpcRecord]:
+    """Return all living NPCs, optionally filtered by world_id."""
 
     def _query(session: Session) -> list[NpcRecord]:
-        stmt = (
-            select(NpcModel)
-            .where(NpcModel.hp > 0)
-            .order_by(NpcModel.name)
-        )
+        stmt = select(NpcModel).where(NpcModel.hp > 0)
+        if world_id is not None:
+            stmt = stmt.where(NpcModel.world_id == world_id)
+        stmt = stmt.order_by(NpcModel.name)
         return [NpcRecord.from_model(m) for m in session.scalars(stmt).all()]
 
     return await db.read(_query)

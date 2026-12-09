@@ -51,14 +51,22 @@ class GameEngine:
         item_templates: dict[str, ItemTemplate] | None = None,
         npc_templates: dict[str, NpcTemplate] | None = None,
         dialogs: dict[str, DialogGraph] | None = None,
+        worlds: dict[str, World] | None = None,
     ) -> None:
         self.world = world
+        self.worlds: dict[str, World] = dict(worlds) if worlds else {world.id: world}
+        if world.id not in self.worlds:
+            self.worlds[world.id] = world
         self.broadcaster = broadcaster
         self.db = db
         self.item_templates = item_templates or {}
         self.npc_templates = npc_templates or {}
         self.dialogs = dialogs or {}
         self.players: dict[str, PlayerSession] = {}
+
+    def world_for(self, session: PlayerSession) -> World:
+        """Return the World instance a player session currently occupies."""
+        return self.worlds.get(session.world_id, self.world)
 
     def players_in_room(
         self, room_id: str, exclude_player_id: str | None = None
@@ -80,12 +88,20 @@ class GameEngine:
         y: int | None = None,
     ) -> PlayerSession:
         """Spawn a player in their saved or starting room and send initial state."""
+        char_world_id = character.get("world_id") if character else None
+        active_world = self.worlds.get(char_world_id, self.world) if char_world_id else self.world
+        if room_id and active_world.get_room(room_id) is None:
+            for w in self.worlds.values():
+                if w.get_room(room_id) is not None:
+                    active_world = w
+                    break
+
         target_room_id = (
             room_id
-            if room_id and self.world.get_room(room_id) is not None
-            else self.world.start_room_id
+            if room_id and active_world.get_room(room_id) is not None
+            else active_world.start_room_id
         )
-        room = self.world.get_room(target_room_id)
+        room = active_world.get_room(target_room_id)
         start_x = x if x is not None else (room.x if room else None)
         start_y = y if y is not None else (room.y if room else None)
 
@@ -93,6 +109,7 @@ class GameEngine:
             player_id=player_id,
             name=name,
             room_id=target_room_id,
+            world_id=active_world.id,
             x=start_x,
             y=start_y,
             role=(character.get("role", "defend") if character else "defend"),
@@ -109,7 +126,7 @@ class GameEngine:
                 player_id, {"type": "character", "character": character}
             )
         await send_room_view(
-            self.world, self.db, self.broadcaster, self.players, session
+            active_world, self.db, self.broadcaster, self.players, session
         )
         return session
 
@@ -134,9 +151,11 @@ class GameEngine:
         if cmd.verb == "empty":
             return
 
+        active_world = self.world_for(session)
+
         if cmd.verb == "look":
             await send_room_view(
-                self.world, self.db, self.broadcaster, self.players, session
+                active_world, self.db, self.broadcaster, self.players, session
             )
             return
 
@@ -152,7 +171,13 @@ class GameEngine:
 
         if cmd.verb == "move" and cmd.target:
             await handle_move(
-                self.world, self.db, self.broadcaster, self.players, session, cmd.target
+                active_world,
+                self.db,
+                self.broadcaster,
+                self.players,
+                session,
+                cmd.target,
+                worlds=self.worlds,
             )
             return
 
@@ -181,7 +206,7 @@ class GameEngine:
 
         if cmd.verb in {"inventory", "examine", "take", "drop", "equip", "use"}:
             await handle_item_command(
-                self.world,
+                active_world,
                 self.db,
                 self.broadcaster,
                 self.players,
@@ -198,7 +223,7 @@ class GameEngine:
 
         if cmd.verb in {"talk", "choose", "attack", "stop"}:
             await handle_npc_command(
-                self.world,
+                active_world,
                 self.db,
                 self.broadcaster,
                 self.players,
@@ -218,14 +243,15 @@ class GameEngine:
 
     async def process_tick(self, _tick_number: int) -> None:
         """Periodic world tick: expire corpses and run hostile NPC aggro/chase/attacks."""
-        await process_world_tick(
-            self.world,
-            self.db,
-            self.broadcaster,
-            self.players,
-            self.npc_templates,
-            item_templates=self.item_templates,
-        )
+        for world in self.worlds.values():
+            await process_world_tick(
+                world,
+                self.db,
+                self.broadcaster,
+                self.players,
+                self.npc_templates,
+                item_templates=self.item_templates,
+            )
 
 
 class GameTickLoop:

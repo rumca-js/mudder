@@ -17,7 +17,7 @@ from src.engine.character import load_classes, load_races
 from src.engine.items import load_item_templates
 from src.engine.loop import GameEngine, GameTickLoop
 from src.engine.npc import load_dialogs, load_npc_templates
-from src.engine.world import load_world
+from src.engine.world import load_world, load_worlds
 from src.server.api import create_api_router
 from src.server.ws import RoomBroadcaster, create_ws_router
 
@@ -25,6 +25,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 STATIC_DIR = BASE_DIR / "static"
 DATA_DIR = BASE_DIR / "data"
 STARTER_WORLD_FILE = DATA_DIR / "worlds" / "starter" / "world.json"
+WORLDS_DIR = DATA_DIR / "worlds"
 RACES_FILE = DATA_DIR / "races.json"
 CLASSES_FILE = DATA_DIR / "classes.json"
 ITEMS_DIR = DATA_DIR / "items"
@@ -35,6 +36,7 @@ DEFAULT_DB_PATH = BASE_DIR / "mudder.db"
 
 def create_app(
     world_file: Path = STARTER_WORLD_FILE,
+    worlds_dir: Path | None = WORLDS_DIR,
     races_file: Path = RACES_FILE,
     classes_file: Path = CLASSES_FILE,
     items_dir: Path = ITEMS_DIR,
@@ -54,6 +56,8 @@ def create_app(
         tmp_db.close()
 
     world = load_world(world_file)
+    worlds = load_worlds(worlds_dir) if worlds_dir else {}
+    worlds[world.id] = world
     races = load_races(races_file)
     classes = load_classes(classes_file)
     item_templates = load_item_templates(items_dir)
@@ -68,6 +72,7 @@ def create_app(
         item_templates=item_templates,
         npc_templates=npc_templates,
         dialogs=dialogs,
+        worlds=worlds,
     )
     broadcaster.set_room_lookup(
         lambda pid: engine.players[pid].room_id if pid in engine.players else None
@@ -77,9 +82,10 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         db.initialize()
-        await sync_world(db, world)
-        await seed_room_items(db, world, item_templates)
-        await seed_room_npcs(db, world, npc_templates)
+        for w in worlds.values():
+            await sync_world(db, w)
+            await seed_room_items(db, w, item_templates)
+            await seed_room_npcs(db, w, npc_templates)
         tick_loop.start()
         try:
             yield

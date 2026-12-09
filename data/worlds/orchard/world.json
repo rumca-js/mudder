@@ -1,0 +1,96 @@
+{
+  "id": "orchard",
+  "name": "Silverleaf Orchard",
+  "description": "An ancient fruit orchard veiled in dappled sunlight and mossy stone paths.",
+  "width": 16,
+  "height": 12,
+  "start_room_id": "orchard:gate",
+  "spawn": { "room_id": "orchard:gate", "x": 2, "y": 6 },
+  "legend": {
+    ".": { "terrain": "grass", "passable": true, "description": "Clover and fallen blossoms carpet the orchard floor." },
+    "=": { "terrain": "road", "passable": true, "description": "A mossy flagstone path winds beneath the boughs." },
+    "#": { "terrain": "wall", "passable": false, "description": "A dense wall of ancient briars and stone blocks the way." },
+    "~": { "terrain": "water", "passable": false, "description": "A clear spring-fed stream trickles over smooth pebbles." },
+    "T": { "terrain": "tree", "passable": false, "description": "A gnarled silverleaf apple tree heavy with pale blossoms." },
+    "<": { "terrain": "portal", "passable": true, "description": "An ivy-draped stone archway leading back to Oakvale." }
+  },
+  "rows": [
+    "################",
+    "#..TT..=..TT...#",
+    "#.T....=....T~.#",
+    "#...T..=.....~.#",
+    "#..=..===....~.#",
+    "#..=..=..T..~..#",
+    "#<====.....T...#",
+    "#..=....T......#",
+    "#..===....TT...#",
+    "#....===....==.#",
+    "#..T....===.=..#",
+    "################"
+  ],
+  "portals": [
+    {
+      "x": 1,
+      "y": 6,
+      "target_world": "starter",
+      "target_room": "starter:square",
+      "target_x": 13,
+      "target_y": 6,
+      "message": "You step through the ivy-draped archway back into Oakvale."
+    }
+  ],
+  "rooms": [
+    {
+      "id": "orchard:gate",
+      "title": "Orchard Trailhead",
+      "description": "Sunlight filters through silverleaf boughs onto a mossy flagstone path. To the west stands the archway back to Oakvale.",
+      "x": 2,
+      "y": 6,
+      "terrain": "road",
+      "passable": true,
+      "exits": {
+        "north": "orchard:grove",
+        "east": "orchard:hollow"
+      }
+    },
+    {
+      "id": "orchard:grove",
+      "title": "Druid's Grove",
+      "description": "A tranquil ring of ancient apple trees surrounds a flat stone circle tended by the orchard's druids.",
+      "x": 6,
+      "y": 4,
+      "terrain": "road",
+      "passable": true,
+      "npcs": ["orchard:elder_druid", "orchard:druid_acolyte"],
+      "exits": {
+        "south": "orchard:gate",
+        "east": "orchard:shrine"
+      }
+    },
+    {
+      "id": "orchard:shrine",
+      "title": "Mossy Shrine",
+      "description": "A weathered stone basin brims with clear spring water beside the eastern brook.",
+      "x": 11,
+      "y": 3,
+      "terrain": "grass",
+      "passable": true,
+      "exits": {
+        "west": "orchard:grove"
+      }
+    },
+    {
+      "id": "orchard:hollow",
+      "title": "Bramble Hollow",
+      "description": "Twisted roots and trampled clover mark a shadowed corner of the orchard.",
+      "x": 12,
+      "y": 9,
+      "terrain": "road",
+      "passable": true,
+      "npcs": ["starter:goblin_scout"],
+      "exits": {
+        "west": "orchard:gate"
+      }
+    }
+  ]
+}

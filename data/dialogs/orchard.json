@@ -1,0 +1,48 @@
+{
+  "orchard:sylva": {
+    "id": "orchard:sylva",
+    "start_node": "greeting",
+    "nodes": {
+      "greeting": {
+        "text": "Peace to you, traveler. Welcome to Silverleaf Orchard, though our roots are troubled today.",
+        "choices": [
+          {
+            "label": "Ask what troubles the orchard",
+            "next_node": "goblin_rumor",
+            "effects": {
+              "set_flag": "orchard:heard_goblin_rumor"
+            }
+          },
+          {
+            "label": "Leave",
+            "next_node": null
+          }
+        ]
+      },
+      "goblin_rumor": {
+        "text": "A goblin scout slipped in and made camp in Bramble Hollow to the southeast. Tread carefully if you go that way.",
+        "choices": [
+          {
+            "label": "I will keep watch",
+            "next_node": null
+          }
+        ]
+      }
+    }
+  },
+  "orchard:bram": {
+    "id": "orchard:bram",
+    "start_node": "greeting",
+    "nodes": {
+      "greeting": {
+        "text": "The silverleaf blossoms are late this season, yet the spring by the eastern shrine still runs clear.",
+        "choices": [
+          {
+            "label": "Nod and step back",
+            "next_node": null
+          }
+        ]
+      }
+    }
+  }
+}

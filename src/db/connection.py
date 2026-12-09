@@ -62,6 +62,7 @@ def init_schema(engine: Engine) -> None:
         engine,
         "npcs",
         {
+            "world_id": "TEXT",
             "x": "INTEGER",
             "y": "INTEGER",
         },
@@ -70,6 +71,7 @@ def init_schema(engine: Engine) -> None:
         engine,
         "items",
         {
+            "world_id": "TEXT",
             "x": "INTEGER",
             "y": "INTEGER",
         },

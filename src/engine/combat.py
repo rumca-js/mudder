@@ -158,7 +158,7 @@ async def handle_npc_command(
     )
 
     async def _npcs_here() -> list:
-        all_npcs = await list_all_living_npcs(db)
+        all_npcs = await list_all_living_npcs(db, world_id=world.id)
         if world.tiles and session.x is not None and session.y is not None:
             return [
                 n
@@ -169,7 +169,7 @@ async def handle_npc_command(
         return [n for n in all_npcs if n.room_id == session.room_id]
 
     async def _npcs_in_melee() -> list:
-        all_npcs = await list_all_living_npcs(db)
+        all_npcs = await list_all_living_npcs(db, world_id=world.id)
         return [n for n in all_npcs if _is_in_melee_range(world, session, n)]
 
     if verb == "talk":
@@ -468,6 +468,7 @@ async def npc_attack_player(
             x=session.x,
             y=session.y,
             ticks_remaining=CORPSE_LIFETIME_TICKS,
+            world_id=world.id,
         )
         spawn_room_id, spawn_x, spawn_y = world.spawn_point()
         respawned = await respawn_character(
@@ -480,6 +481,7 @@ async def npc_attack_player(
         )
         if respawned is None:
             return
+        session.world_id = world.id
         session.room_id = spawn_room_id
         session.x = spawn_x
         session.y = spawn_y
@@ -537,9 +539,9 @@ async def process_world_tick(
     from src.db.items import tick_corpses
     from src.db.npcs import list_all_living_npcs, update_npc_location
 
-    await tick_corpses(db)
-    sessions = list(players.values())
-    all_npcs = await list_all_living_npcs(db)
+    await tick_corpses(db, world_id=world.id)
+    sessions = [s for s in players.values() if s.world_id == world.id]
+    all_npcs = await list_all_living_npcs(db, world_id=world.id)
     npcs_by_id = {n.id: n for n in all_npcs}
 
     # 1. Player auto-combat strikes
@@ -562,7 +564,7 @@ async def process_world_tick(
         )
 
     # 2. NPC aggro, chase, and retaliation
-    all_npcs = await list_all_living_npcs(db)
+    all_npcs = await list_all_living_npcs(db, world_id=world.id)
     for npc in all_npcs:
         tpl = npc_templates.get(npc.template_id)
         dmg_expr = tpl.attack_damage if tpl else 2

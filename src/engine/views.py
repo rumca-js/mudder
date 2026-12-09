@@ -89,7 +89,7 @@ async def send_room_view(
     others = [
         p.name
         for p in players.values()
-        if p.room_id == session.room_id and p.player_id != session.player_id
+        if p.world_id == world.id and p.room_id == session.room_id and p.player_id != session.player_id
     ]
     items: list[str] = []
     npcs: list[str] = []
@@ -105,10 +105,11 @@ async def send_room_view(
             room_id=room_here.id if room_here else None,
             x=px,
             y=py,
+            world_id=world.id,
         )
         items = [it.name for it in cell_items]
 
-        all_npcs = await list_all_living_npcs(db)
+        all_npcs = await list_all_living_npcs(db, world_id=world.id)
         for n in all_npcs:
             if world.tiles and px is not None and py is not None and n.x is not None and n.y is not None:
                 if n.x == px and n.y == py:
@@ -121,7 +122,7 @@ async def send_room_view(
             elif n.room_id and (r := world.get_room(n.room_id)) and r.x is not None and r.y is not None:
                 room_npc_coords.setdefault((r.x, r.y), (n.name, n.aggressiveness))
 
-        for it in await list_all_world_items(db):
+        for it in await list_all_world_items(db, world_id=world.id):
             if it.x is not None and it.y is not None:
                 room_item_coords.add((it.x, it.y))
             elif it.room_id and (r := world.get_room(it.room_id)) and r.x is not None and r.y is not None:
@@ -184,6 +185,8 @@ async def handle_move(
     players: dict[str, PlayerSession],
     session: PlayerSession,
     direction: str,
+    *,
+    worlds: dict[str, World] | None = None,
 ) -> None:
     """Move a player on the 2D tile grid or room exit graph and broadcast updates."""
     if world.tiles and session.x is not None and session.y is not None:
@@ -204,10 +207,53 @@ async def handle_move(
             return
 
         old_room_id = session.room_id
-        session.x = nx
-        session.y = ny
         session.active_dialog = None
         session.combat_target_id = None
+
+        portal = world.portal_at(nx, ny)
+        if portal is not None and worlds is not None and portal.target_world in worlds:
+            dest_world = worlds[portal.target_world]
+            dest_room = dest_world.get_room(portal.target_room)
+            dest_x = portal.target_x if portal.target_x is not None else (dest_room.x if dest_room else None)
+            dest_y = portal.target_y if portal.target_y is not None else (dest_room.y if dest_room else None)
+
+            session.world_id = dest_world.id
+            session.room_id = portal.target_room
+            session.x = dest_x
+            session.y = dest_y
+
+            if db is not None:
+                from src.db.characters import update_character_location
+
+                await update_character_location(
+                    db,
+                    session.player_id,
+                    room_id=session.room_id,
+                    world_id=dest_world.id,
+                    x=session.x,
+                    y=session.y,
+                )
+
+            await broadcaster.broadcast_to_room(
+                old_room_id,
+                {"type": "system", "text": f"{session.name} steps through the portal."},
+                exclude_player_id=session.player_id,
+            )
+            if portal.message:
+                await broadcaster.send_to_player(
+                    session.player_id,
+                    {"type": "system", "text": portal.message},
+                )
+            await broadcaster.broadcast_to_room(
+                session.room_id,
+                {"type": "system", "text": f"{session.name} arrives."},
+                exclude_player_id=session.player_id,
+            )
+            await send_room_view(dest_world, db, broadcaster, players, session)
+            return
+
+        session.x = nx
+        session.y = ny
         dest_room = world.room_at(nx, ny)
         if dest_room is not None:
             session.room_id = dest_room.id

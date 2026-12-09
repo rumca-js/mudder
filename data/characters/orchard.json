@@ -1,0 +1,26 @@
+{
+  "orchard:elder_druid": {
+    "template_id": "orchard:elder_druid",
+    "name": "Elder Druid Sylva",
+    "max_hp": 35,
+    "aggressiveness": "friendly",
+    "dialog_id": "orchard:sylva",
+    "attack_damage": "1d4",
+    "armor_class": 12,
+    "attack_bonus": 2,
+    "xp_reward": 0,
+    "description": "A silver-haired druid wrapped in moss-green robes, tending the ancient apple trees."
+  },
+  "orchard:druid_acolyte": {
+    "template_id": "orchard:druid_acolyte",
+    "name": "Druid Bram",
+    "max_hp": 26,
+    "aggressiveness": "friendly",
+    "dialog_id": "orchard:bram",
+    "attack_damage": "1d4",
+    "armor_class": 11,
+    "attack_bonus": 1,
+    "xp_reward": 0,
+    "description": "A young druid kneeling beside a sapling with a pouch of dried herbs."
+  }
+}

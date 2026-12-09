@@ -93,6 +93,9 @@ class ItemModel(Base):
     room_id: Mapped[str | None] = mapped_column(
         String, ForeignKey("rooms.id", ondelete="CASCADE"), nullable=True
     )
+    world_id: Mapped[str | None] = mapped_column(
+        String, ForeignKey("worlds.id", ondelete="SET NULL"), nullable=True
+    )
     x: Mapped[int | None] = mapped_column(Integer, nullable=True)
     y: Mapped[int | None] = mapped_column(Integer, nullable=True)
     equipped_slot: Mapped[str | None] = mapped_column(String, nullable=True)
@@ -109,6 +112,9 @@ class NpcModel(Base):
     name: Mapped[str] = mapped_column(String, nullable=False)
     room_id: Mapped[str | None] = mapped_column(
         String, ForeignKey("rooms.id", ondelete="SET NULL"), nullable=True
+    )
+    world_id: Mapped[str | None] = mapped_column(
+        String, ForeignKey("worlds.id", ondelete="SET NULL"), nullable=True
     )
     x: Mapped[int | None] = mapped_column(Integer, nullable=True)
     y: Mapped[int | None] = mapped_column(Integer, nullable=True)

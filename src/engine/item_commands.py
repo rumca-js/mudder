@@ -71,7 +71,7 @@ async def handle_item_command(
     if verb == "examine":
         inv = await list_character_items(db, session.player_id)
         room_items = await list_cell_items(
-            db, room_id=cell_room_id, x=session.x, y=session.y
+            db, room_id=cell_room_id, x=session.x, y=session.y, world_id=world.id
         )
         q = target.strip().lower()
         match = next(
@@ -102,6 +102,7 @@ async def handle_item_command(
             room_id=cell_room_id,
             x=session.x,
             y=session.y,
+            world_id=world.id,
         )
         if err is not None:
             await broadcaster.send_to_player(
@@ -132,6 +133,7 @@ async def handle_item_command(
             room_id=cell_room_id,
             x=session.x,
             y=session.y,
+            world_id=world.id,
         )
         if dropped is None:
             await broadcaster.send_to_player(

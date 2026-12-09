@@ -32,6 +32,17 @@
     "#~~~~.....T....#",
     "################"
   ],
+  "portals": [
+    {
+      "x": 14,
+      "y": 6,
+      "target_world": "orchard",
+      "target_room": "orchard:gate",
+      "target_x": 2,
+      "target_y": 6,
+      "message": "You pass through the ivy-draped archway into Silverleaf Orchard."
+    }
+  ],
   "rooms": [
     {
       "id": "starter:square",
@@ -83,7 +94,6 @@
       "y": 9,
       "terrain": "road",
       "passable": true,
-      "npcs": ["starter:goblin_scout"],
       "exits": {
         "north": "starter:square"
       }

@@ -95,19 +95,15 @@ class ServerIntegrationTests(unittest.TestCase):
                     json={"name": "Hero", "race": "human", "class": "warrior"},
                 )
                 self.assertEqual(res.status_code, 201)
-                # Kill goblin via WS
+                # Take Brass Lantern from starter:square via WS
                 char_id = res.json()["character"]["id"]
                 with client.websocket_connect(f"/ws?character_id={char_id}") as ws:
                     ws.receive_json()  # character
                     ws.receive_json()  # room
-                    for step in ("s", "s", "s"):
-                        ws.send_json({"command": step})
-                        ws.receive_json()
-                    for _ in range(3):
-                        ws.send_json({"command": "attack goblin"})
-                        ws.receive_json()
+                    ws.send_json({"command": "take lantern"})
+                    ws.receive_json()
 
-            # Restart with reset=True: character remains, world NPCs re-seeded
+            # Restart with reset=True: character remains, world items re-seeded
             app2 = create_app(
                 world_file=STARTER_WORLD_FILE,
                 db_path=db_path,
@@ -119,8 +115,8 @@ class ServerIntegrationTests(unittest.TestCase):
                 self.assertEqual([c["name"] for c in chars], ["Hero"])
                 with client.websocket_connect(f"/ws?character_id={chars[0]['id']}") as ws:
                     ws.receive_json()  # character
-                    room_ev = ws.receive_json()  # room (starter:gate)
-                    self.assertIn("Goblin Scout", room_ev["npcs"])
+                    room_ev = ws.receive_json()  # room (starter:square)
+                    self.assertIn("Brass Lantern", room_ev["items"])
 
             # Restart with reset_full=True: everything wiped including characters
             app3 = create_app(
