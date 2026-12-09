@@ -574,7 +574,7 @@ createForm.addEventListener("submit", async (e) => {
   const name = newNameInput.value.trim();
   const race = newRaceSelect.value;
   const charClass = newClassSelect.value;
-  const role = newRoleSelect ? newRoleSelect.value : "manual";
+  const role = newRoleSelect ? newRoleSelect.value : "defend";
   if (!name) return;
 
   try {

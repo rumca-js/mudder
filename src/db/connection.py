@@ -55,7 +55,7 @@ def init_schema(engine: Engine) -> None:
             "intelligence": "INTEGER NOT NULL DEFAULT 10",
             "wisdom": "INTEGER NOT NULL DEFAULT 10",
             "charisma": "INTEGER NOT NULL DEFAULT 10",
-            "role": "TEXT NOT NULL DEFAULT 'manual'",
+            "role": "TEXT NOT NULL DEFAULT 'defend'",
         },
     )
     _ensure_table_columns(

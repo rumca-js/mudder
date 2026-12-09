@@ -14,7 +14,7 @@ ABILITY_NAMES: tuple[str, ...] = (
     "wisdom",
     "charisma",
 )
-VALID_ROLES: tuple[str, ...] = ("manual", "defend", "passive")
+VALID_ROLES: tuple[str, ...] = ("defend", "manual", "passive")
 POINT_BUY_MIN = 8
 POINT_BUY_MAX = 15
 POINT_BUY_POOL = 27

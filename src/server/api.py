@@ -32,7 +32,7 @@ class CreateCharacterRequest(BaseModel):
     race: str = Field(..., min_length=1)
     char_class: str = Field(..., alias="class", min_length=1)
     attributes: dict[str, int] | None = None
-    role: str = "manual"
+    role: str = "defend"
 
 
 def create_api_router(

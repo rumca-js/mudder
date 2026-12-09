@@ -95,7 +95,7 @@ class GameEngine:
             room_id=target_room_id,
             x=start_x,
             y=start_y,
-            role=(character.get("role", "manual") if character else "manual"),
+            role=(character.get("role", "defend") if character else "defend"),
         )
         self.players[player_id] = session
 

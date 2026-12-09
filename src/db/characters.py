@@ -38,7 +38,7 @@ class CharacterRecord:
     intelligence: int = 10
     wisdom: int = 10
     charisma: int = 10
-    role: str = "manual"
+    role: str = "defend"
 
     @classmethod
     def from_model(cls, model: CharacterModel) -> CharacterRecord:
@@ -188,7 +188,7 @@ async def create_character(
     x: int | None = None,
     y: int | None = None,
     attributes: dict[str, int] | None = None,
-    role: str = "manual",
+    role: str = "defend",
 ) -> CharacterRecord:
     """Insert a new character and return its persisted record."""
     char_id = str(uuid.uuid4())
